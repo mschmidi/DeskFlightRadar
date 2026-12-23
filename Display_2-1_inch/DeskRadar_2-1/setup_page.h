@@ -1,22 +1,22 @@
-// Einrichtungsseite des DeskRadar (wird im Setup-WLAN unter http://192.168.4.1 angezeigt).
+// DeskRadar setup page (shown on the setup Wi-Fi at http://192.168.4.1).
 //
-// Die Seite ist komplett eigenstaendig (keine Internetverbindung noetig).
-// "__CFG__" wird vom Sketch durch die aktuellen Einstellungen (JSON) ersetzt.
-// Gespeichert wird per POST an /save mit den Feldern
+// The page is fully self-contained (no internet connection needed).
+// The sketch replaces "__CFG__" with the current settings (JSON).
+// Settings are saved via POST to /save with the fields
 // ssid, pass, lat, lon, range, sweep, metric, hideground, oid, osec, pin.
 //
-// Die OpenSky-Datei credentials.json wird direkt im Browser gelesen; an das
-// Geraet gehen nur Client-ID und Client-Secret.
+// The OpenSky file credentials.json is read directly in the browser; only the
+// client ID and client secret are sent to the device.
 
 #pragma once
 
 const char SETUP_PAGE[] PROGMEM = R"rawliteral(<!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<title>DeskRadar einrichten</title>
+<title>Set up DeskRadar</title>
 <style>
 :root{
   --bg:#f2f4f7;--card:#fff;--text:#111827;--muted:#6b7280;--line:#eceef2;--off:#d5d9e0;
@@ -70,7 +70,7 @@ input.bad{border-color:var(--danger)}
 .pw button{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:44px;height:40px;border:0;
   background:none;color:var(--muted);border-radius:10px;cursor:pointer;display:grid;place-items:center}
 
-/* WLAN-Liste */
+/* Wi-Fi list */
 .nets{border-radius:15px;background:var(--field);overflow:hidden}
 .net{display:flex;align-items:center;gap:10px;width:100%;min-height:50px;padding:12px 14px;border:0;
   border-top:1px solid var(--line);background:none;font:inherit;color:inherit;text-align:left;cursor:pointer}
@@ -86,7 +86,7 @@ input.bad{border-color:var(--danger)}
 .net.more{color:var(--accent);font-weight:600;justify-content:center}
 .empty{padding:16px;color:var(--muted);text-align:center;font-size:14.5px}
 
-/* Schieberegler */
+/* Slider */
 .rangehead{display:flex;align-items:baseline;justify-content:space-between;margin-top:18px}
 .rangehead span{font-size:14px;font-weight:600}
 .rangehead b{font-size:22px;letter-spacing:-.02em}
@@ -100,7 +100,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
 .pill{display:flex;align-items:center;gap:8px;margin-top:14px;padding:11px 13px;border-radius:13px;background:var(--field);font-size:14px}
 .pill .ico{width:17px;height:17px;color:var(--accent);flex:none}
 
-/* Schalter */
+/* Switches */
 .row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0;border-top:1px solid var(--line)}
 .card>h2+.row{border-top:0;margin-top:8px}
 .row div{min-width:0}
@@ -146,7 +146,7 @@ details li{margin:4px 0}
 details li b{color:var(--text);font-weight:600}
 details .btn2{background:var(--accent);color:var(--accent-ink);margin-top:12px;width:100%}
 
-/* Speichern */
+/* Save */
 .bar{position:fixed;left:0;right:0;bottom:0;padding:12px 16px max(14px,env(safe-area-inset-bottom));
   background:var(--bg);background:color-mix(in srgb,var(--bg) 82%,transparent);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
 .bar button{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;max-width:528px;margin:0 auto;border:0;
@@ -178,83 +178,83 @@ footer{text-align:center;color:var(--muted);font-size:12.5px;margin-top:22px}
 <main>
   <header>
     <div class="logo"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5" opacity=".55"/><path d="M12 12l6.2-6.2"/><circle cx="15.6" cy="8.9" r="1.2" fill="currentColor" stroke="none"/></svg></div>
-    <div><h1>DeskRadar</h1><p id="subtitle">In einer Minute eingerichtet</p></div>
+    <div><h1>DeskRadar</h1><p id="subtitle">Ready in one minute</p></div>
   </header>
 
   <section class="card" id="pinCard" hidden>
-    <h2><span class="badge"><svg class="ico" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span>Geräte-PIN</h2>
-    <p class="sub">Dieser DeskRadar ist mit einer PIN geschützt.</p>
+    <h2><span class="badge"><svg class="ico" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span>Device PIN</h2>
+    <p class="sub">This DeskRadar is protected by a PIN.</p>
     <input type="password" id="pin" inputmode="numeric" placeholder="PIN" autocomplete="off">
   </section>
 
   <section class="card">
-    <h2><span class="badge"><svg class="ico" viewBox="0 0 24 24"><path d="M2 8.8a15 15 0 0 1 20 0M5.2 12.3a10.4 10.4 0 0 1 13.6 0M8.5 15.8a5.6 5.6 0 0 1 7 0"/><circle cx="12" cy="19.3" r=".9" fill="currentColor"/></svg></span>WLAN</h2>
-    <p class="sub">Mit welchem Netzwerk soll sich der DeskRadar verbinden?</p>
+    <h2><span class="badge"><svg class="ico" viewBox="0 0 24 24"><path d="M2 8.8a15 15 0 0 1 20 0M5.2 12.3a10.4 10.4 0 0 1 13.6 0M8.5 15.8a5.6 5.6 0 0 1 7 0"/><circle cx="12" cy="19.3" r=".9" fill="currentColor"/></svg></span>Wi-Fi</h2>
+    <p class="sub">Which network should the DeskRadar connect to?</p>
     <div class="nets" id="nets"></div>
     <div id="otherWrap" hidden>
-      <label class="f" for="ssidOther">Netzwerkname</label>
-      <input type="text" id="ssidOther" placeholder="Name des WLANs" autocapitalize="none" autocorrect="off" spellcheck="false">
+      <label class="f" for="ssidOther">Network name</label>
+      <input type="text" id="ssidOther" placeholder="Name of the Wi-Fi network" autocapitalize="none" autocorrect="off" spellcheck="false">
     </div>
     <div id="pwWrap">
-      <label class="f" for="pass">Passwort</label>
+      <label class="f" for="pass">Password</label>
       <div class="pw">
-        <input type="password" id="pass" placeholder="WLAN-Passwort" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off">
-        <button type="button" id="eye" aria-label="Passwort anzeigen"><svg class="ico" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+        <input type="password" id="pass" placeholder="Wi-Fi password" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off">
+        <button type="button" id="eye" aria-label="Show password"><svg class="ico" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
       </div>
     </div>
   </section>
 
   <section class="card">
-    <h2><span class="badge"><svg class="ico" viewBox="0 0 24 24"><path d="M12 21.5s-7-6.1-7-11.6a7 7 0 0 1 14 0c0 5.5-7 11.6-7 11.6z"/><circle cx="12" cy="9.8" r="2.5"/></svg></span>Standort</h2>
-    <p class="sub">Die Mitte deines Radars – meist dein Zuhause.</p>
-    <input type="text" id="coords" placeholder="z. B. 47.37690, 8.54170" inputmode="decimal" autocomplete="off" spellcheck="false">
-    <p class="hint" id="coordsHint">Tipp: In Google Maps lange auf deinen Ort tippen und die Koordinaten kopieren.</p>
-    <div class="rangehead"><span>Reichweite</span><b id="rangeVal">50 km</b></div>
+    <h2><span class="badge"><svg class="ico" viewBox="0 0 24 24"><path d="M12 21.5s-7-6.1-7-11.6a7 7 0 0 1 14 0c0 5.5-7 11.6-7 11.6z"/><circle cx="12" cy="9.8" r="2.5"/></svg></span>Location</h2>
+    <p class="sub">The center of your radar, usually your home.</p>
+    <input type="text" id="coords" placeholder="e.g. 47.37690, 8.54170" inputmode="decimal" autocomplete="off" spellcheck="false">
+    <p class="hint" id="coordsHint">Tip: In Google Maps, press and hold on your place and copy the coordinates.</p>
+    <div class="rangehead"><span>Range</span><b id="rangeVal">50 km</b></div>
     <input type="range" id="range" min="5" max="250" step="5" value="50">
-    <div class="scale"><span id="rMin">5 km</span><span>übersichtlich ⟷ mehr Flugzeuge</span><span id="rMax">250 km</span></div>
+    <div class="scale"><span id="rMin">5 km</span><span>clearer ⟷ more aircraft</span><span id="rMax">250 km</span></div>
     <div class="pill"><svg class="ico" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 4v5h-5"/></svg><span id="poll"></span></div>
   </section>
 
   <section class="card">
-    <h2><span class="badge"><svg class="ico" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></span>Anzeige</h2>
-    <div class="row"><div><b>Radarstrahl</b><span>Animierter, rotierender Strahl</span></div><label class="sw"><input type="checkbox" id="sweep"><i></i></label></div>
-    <div class="row"><div><b>Gelandete Flugzeuge ausblenden</b><span>Nur Flugzeuge in der Luft zeigen</span></div><label class="sw"><input type="checkbox" id="hideground"><i></i></label></div>
-    <div class="row" style="display:block"><b style="margin-bottom:8px">Einheiten</b>
+    <h2><span class="badge"><svg class="ico" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></span>Display</h2>
+    <div class="row"><div><b>Radar sweep</b><span>Animated rotating beam</span></div><label class="sw"><input type="checkbox" id="sweep"><i></i></label></div>
+    <div class="row"><div><b>Hide aircraft on the ground</b><span>Only show aircraft in the air</span></div><label class="sw"><input type="checkbox" id="hideground"><i></i></label></div>
+    <div class="row" style="display:block"><b style="margin-bottom:8px">Units</b>
       <div class="seg" id="units">
-        <button type="button" data-v="1">Metrisch<small>m · km/h</small></button>
-        <button type="button" data-v="0">Luftfahrt<small>ft · Knoten</small></button>
+        <button type="button" data-v="1">Metric<small>m · km/h</small></button>
+        <button type="button" data-v="0">Aviation<small>ft · knots</small></button>
       </div>
     </div>
   </section>
 
   <section class="card">
-    <h2><span class="badge"><svg class="ico" viewBox="0 0 24 24"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg></span>OpenSky-Konto<small>optional</small></h2>
-    <p class="sub">Mit einem kostenlosen Konto aktualisiert das Radar etwa zehnmal häufiger.</p>
+    <h2><span class="badge"><svg class="ico" viewBox="0 0 24 24"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg></span>OpenSky account<small>optional</small></h2>
+    <p class="sub">With a free account the radar updates about ten times more often.</p>
 
     <div id="acctOff">
       <label class="drop" id="drop">
         <input type="file" id="file" accept=".json,application/json,text/plain">
         <span class="up"><svg class="ico" viewBox="0 0 24 24"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15"/></svg></span>
-        <b>credentials.json auswählen</b>
-        <span>oder die Datei hierher ziehen</span>
+        <b>Choose credentials.json</b>
+        <span>or drag the file here</span>
       </label>
       <details>
-        <summary>So bekommst du die Datei</summary>
+        <summary>How to get the file</summary>
         <div class="in"><ol>
-          <li>Auf <b>opensky-network.org</b> kostenlos registrieren und anmelden.</li>
-          <li>Im Konto unter <b>Account → API Client</b> einen Client erstellen.</li>
-          <li><b>credentials.json</b> herunterladen und hier auswählen. Auf dem Handy liegt sie in den Downloads bzw. in der Dateien-App.</li>
+          <li>Register for free at <b>opensky-network.org</b> and sign in.</li>
+          <li>In your account, create a client under <b>Account → API Client</b>.</li>
+          <li>Download <b>credentials.json</b> and choose it here. On a phone it is in your downloads or in the Files app.</li>
         </ol>
-        <p style="margin:10px 0 0" id="cnaHint">Öffnet sich die Dateiauswahl in diesem Fenster nicht? Dann im Browser <b>http://192.168.4.1</b> aufrufen.</p></div>
+        <p style="margin:10px 0 0" id="cnaHint">The file picker does not open in this window? Then open <b>http://192.168.4.1</b> in your browser.</p></div>
       </details>
       <details>
-        <summary>Zugangsdaten von Hand eingeben</summary>
+        <summary>Enter the credentials by hand</summary>
         <div class="in">
-          <label class="f" for="mid">Client-ID</label>
+          <label class="f" for="mid">Client ID</label>
           <input type="text" id="mid" placeholder="login-api-client" autocapitalize="none" autocorrect="off" spellcheck="false">
-          <label class="f" for="msec">Client-Secret</label>
+          <label class="f" for="msec">Client secret</label>
           <input type="password" id="msec" placeholder="Secret" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off">
-          <button type="button" class="btn2" id="mApply">Übernehmen</button>
+          <button type="button" class="btn2" id="mApply">Apply</button>
         </div>
       </details>
     </div>
@@ -262,23 +262,23 @@ footer{text-align:center;color:var(--muted);font-size:12.5px;margin-top:22px}
     <div id="acctOn" hidden>
       <div class="acct">
         <span class="av"><svg class="ico" viewBox="0 0 24 24"><path d="M5 12.5 9.5 17 19 7.5"/></svg></span>
-        <div><b id="acctTitle">Konto verbunden</b><span id="acctId"></span></div>
+        <div><b id="acctTitle">Account connected</b><span id="acctId"></span></div>
       </div>
       <div class="actions">
-        <button type="button" class="btn2" id="acctReplace">Andere Datei</button>
-        <button type="button" class="btn2 red" id="acctRemove">Entfernen</button>
+        <button type="button" class="btn2" id="acctReplace">Other file</button>
+        <button type="button" class="btn2 red" id="acctRemove">Remove</button>
       </div>
     </div>
   </section>
 
-  <footer>Alle Einstellungen bleiben auf deinem DeskRadar gespeichert.</footer>
+  <footer>All settings stay stored on your DeskRadar.</footer>
 </main>
 
-<div class="bar"><button type="button" id="save"><span id="saveLabel">Speichern &amp; starten</span></button></div>
+<div class="bar"><button type="button" id="save"><span id="saveLabel">Save &amp; start</span></button></div>
 <div class="toast" id="toast"></div>
 <div class="done" id="done" hidden><div>
   <div class="big"><svg class="ico" viewBox="0 0 24 24"><path d="M5 12.5 9.5 17 19 7.5"/></svg></div>
-  <h2 id="doneTitle">Alles bereit!</h2>
+  <h2 id="doneTitle">All set!</h2>
   <p id="doneText"></p>
 </div></div>
 
@@ -290,7 +290,7 @@ const ICO = {
   lock:'<svg class="ico" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>'
 };
 
-/* ---------- Hinweise ---------- */
+/* ---------- Messages ---------- */
 let toastT;
 function toast(msg, err){
   const t = $('#toast'); t.textContent = msg; t.className = 'toast show' + (err ? ' err' : '');
@@ -302,20 +302,20 @@ function fail(msg, sel){
 }
 document.addEventListener('input', e => e.target.classList && e.target.classList.remove('bad'));
 
-/* ---------- Modus ---------- */
-// "setup": Setup-WLAN des DeskRadar  ·  "home": im Heim-WLAN unter deskradar.local
+/* ---------- Mode ---------- */
+// "setup": setup Wi-Fi of the DeskRadar  ·  "home": on the home Wi-Fi at deskradar.local
 const HOME = CFG.mode === 'home';
 if (HOME){
-  document.title = 'DeskRadar Einstellungen';
-  $('#subtitle').textContent = 'Einstellungen · ' + CFG.host;
-  $('#saveLabel').textContent = 'Speichern & neu starten';
+  document.title = 'DeskRadar settings';
+  $('#subtitle').textContent = 'Settings · ' + CFG.host;
+  $('#saveLabel').textContent = 'Save & restart';
   $('#cnaHint').hidden = true;
 }
 
 /* ---------- PIN ---------- */
 $('#pinCard').hidden = !CFG.pin;
 
-/* ---------- WLAN ---------- */
+/* ---------- Wi-Fi ---------- */
 let nets = [], scanning = false;
 function setNets(list){
   nets = (list || []).slice().sort((a, b) => b.r - a.r);
@@ -333,34 +333,34 @@ function bars(r){
 function renderNets(){
   const box = $('#nets'); box.innerHTML = '';
   const list = showAll ? nets : nets.slice(0, 6);
-  if (!nets.length) box.insertAdjacentHTML('beforeend', '<div class="empty">Keine Netzwerke gefunden</div>');
-  if (scanning) box.insertAdjacentHTML('beforeend', '<div class="empty">Suche weitere Netzwerke …</div>');
+  if (!nets.length) box.insertAdjacentHTML('beforeend', '<div class="empty">No networks found</div>');
+  if (scanning) box.insertAdjacentHTML('beforeend', '<div class="empty">Looking for more networks …</div>');
   list.forEach(n => {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'net' + (!other && n.s === sel ? ' on' : '');
     b.innerHTML = ICO.check + '<span class="nm"></span><span class="meta">' +
-      (n.s === CFG.ssid ? '<span class="tag">Gespeichert</span>' : '') + (n.l ? ICO.lock : '') + bars(n.r) + '</span>';
+      (n.s === CFG.ssid ? '<span class="tag">Saved</span>' : '') + (n.l ? ICO.lock : '') + bars(n.r) + '</span>';
     b.querySelector('.nm').textContent = n.s;
     b.onclick = () => { sel = n.s; other = false; renderNets(); };
     box.appendChild(b);
   });
   if (!showAll && nets.length > 6){
     const m = document.createElement('button'); m.type = 'button'; m.className = 'net more';
-    m.textContent = `Alle ${nets.length} Netzwerke anzeigen`; m.onclick = () => { showAll = true; renderNets(); };
+    m.textContent = `Show all ${nets.length} networks`; m.onclick = () => { showAll = true; renderNets(); };
     box.appendChild(m);
   }
   const o = document.createElement('button'); o.type = 'button'; o.className = 'net' + (other ? ' on' : '');
-  o.innerHTML = ICO.check + '<span class="nm">Anderes Netzwerk …</span>';
+  o.innerHTML = ICO.check + '<span class="nm">Other network …</span>';
   o.onclick = () => { other = true; renderNets(); $('#ssidOther').focus(); };
   box.appendChild(o);
   $('#otherWrap').hidden = !other;
 
   const net = nets.find(n => n.s === sel);
-  $('#pwWrap').hidden = !other && net && !net.l;  // offenes WLAN: kein Passwort
-  $('#pass').placeholder = (!other && sel === CFG.ssid && CFG.hasPass) ? 'Gespeichertes Passwort' : 'WLAN-Passwort';
+  $('#pwWrap').hidden = !other && net && !net.l;  // open network: no password
+  $('#pass').placeholder = (!other && sel === CFG.ssid && CFG.hasPass) ? 'Saved password' : 'Wi-Fi password';
 }
 renderNets();
-// Im Heim-WLAN sucht der DeskRadar die Netzwerke erst beim Aufruf der Seite
+// On the home Wi-Fi the DeskRadar only scans for networks when the page is opened
 async function loadNets(tries){
   try {
     const j = await (await fetch('/nets', {cache: 'no-store'})).json();
@@ -373,7 +373,7 @@ async function loadNets(tries){
 if (HOME){ scanning = true; renderNets(); setTimeout(() => loadNets(8), 1500); }
 $('#eye').onclick = () => { const p = $('#pass'); p.type = p.type === 'password' ? 'text' : 'password'; };
 
-/* ---------- Standort ---------- */
+/* ---------- Location ---------- */
 function parseCoords(s){
   const re = /(-?\d+(?:[.,]\d+)?)\s*°?\s*([NSEWO](?![a-z]))?/gi, v = [];
   let m;
@@ -386,7 +386,7 @@ function parseCoords(s){
   return {lat: v[0], lon: v[1]};
 }
 function fmtCoords(c){
-  return `${Math.abs(c.lat).toFixed(4)}° ${c.lat < 0 ? 'S' : 'N'} · ${Math.abs(c.lon).toFixed(4)}° ${c.lon < 0 ? 'W' : 'O'}`;
+  return `${Math.abs(c.lat).toFixed(4)}° ${c.lat < 0 ? 'S' : 'N'} · ${Math.abs(c.lon).toFixed(4)}° ${c.lon < 0 ? 'W' : 'E'}`;
 }
 const coords = $('#coords'), hint = $('#coordsHint'), hintText = hint.textContent;
 function checkCoords(){
@@ -394,13 +394,13 @@ function checkCoords(){
   if (!v){ hint.className = 'hint'; hint.textContent = hintText; return; }
   const c = parseCoords(v);
   hint.className = 'hint ' + (c ? 'ok' : 'err');
-  hint.textContent = c ? '✓ ' + fmtCoords(c) : 'Bitte Breiten- und Längengrad eingeben, z. B. 47.37690, 8.54170';
+  hint.textContent = c ? '✓ ' + fmtCoords(c) : 'Please enter latitude and longitude, e.g. 47.37690, 8.54170';
   updatePoll();
 }
 if (CFG.lat != null) coords.value = `${(+CFG.lat).toFixed(5)}, ${(+CFG.lon).toFixed(5)}`;
 coords.addEventListener('input', checkCoords);
 
-/* ---------- Reichweite & Aktualisierung ---------- */
+/* ---------- Range & updates ---------- */
 const range = $('#range');
 range.min = CFG.minRange; range.max = CFG.maxRange; range.value = CFG.range;
 $('#rMin').textContent = CFG.minRange + ' km'; $('#rMax').textContent = CFG.maxRange + ' km';
@@ -412,19 +412,19 @@ function pollSec(withAcct){
   const credits = area <= 25 ? 1 : area <= 100 ? 2 : area <= 400 ? 3 : 4;
   return Math.max(10, Math.ceil(86400 * credits * 1.1 / (withAcct ? 4000 : 400)));
 }
-const fmtSec = s => s < 90 ? `${s} Sekunden` : `${Math.round(s / 60)} Minuten`;
+const fmtSec = s => s < 90 ? `${s} seconds` : `${Math.round(s / 60)} minutes`;
 function updatePoll(){
   const r = +range.value;
   $('#rangeVal').textContent = r + ' km';
   range.style.setProperty('--p', ((r - range.min) / (range.max - range.min) * 100) + '%');
   $('#poll').textContent = acct
-    ? `Neue Daten etwa alle ${fmtSec(pollSec(true))}`
-    : `Neue Daten etwa alle ${fmtSec(pollSec(false))} – mit OpenSky-Konto alle ${fmtSec(pollSec(true))}`;
+    ? `New data about every ${fmtSec(pollSec(true))}`
+    : `New data about every ${fmtSec(pollSec(false))}, with an OpenSky account every ${fmtSec(pollSec(true))}`;
 }
 range.addEventListener('input', updatePoll);
 checkCoords();
 
-/* ---------- Anzeige ---------- */
+/* ---------- Display ---------- */
 $('#sweep').checked = CFG.sweep;
 $('#hideground').checked = CFG.hideGround;
 let metric = CFG.metric;
@@ -436,7 +436,7 @@ renderUnits();
 function renderAcct(){
   $('#acctOff').hidden = !!acct; $('#acctOn').hidden = !acct;
   if (acct){
-    $('#acctTitle').textContent = acct.saved ? 'Konto verbunden' : 'Zugangsdaten übernommen';
+    $('#acctTitle').textContent = acct.saved ? 'Account connected' : 'Credentials applied';
     $('#acctId').textContent = acct.id;
   }
   updatePoll();
@@ -447,24 +447,24 @@ function findKey(o, key, depth){
   for (const k of Object.keys(o)){ const v = findKey(o[k], key, depth + 1); if (v) return v; }
 }
 function setAcct(id, secret){
-  if (!id || !secret){ toast('Client-ID und Secret werden benötigt', true); return false; }
-  // OpenSky-Client-IDs heissen "<Login>-api-client"; der Login darf eine E-Mail-Adresse sein
+  if (!id || !secret){ toast('Client ID and secret are required', true); return false; }
+  // OpenSky client IDs are named "<login>-api-client"; the login may be an email address
   if (!/-api-client$/i.test(id)) id += '-api-client';
-  acct = {id, secret, saved: false}; renderAcct(); toast('OpenSky-Zugangsdaten übernommen');
+  acct = {id, secret, saved: false}; renderAcct(); toast('OpenSky credentials applied');
   return true;
 }
 function readFile(f){
   if (!f) return;
-  if (f.size > 20000){ toast('Diese Datei ist zu gross für eine credentials.json', true); return; }
+  if (f.size > 20000){ toast('This file is too big for a credentials.json', true); return; }
   const r = new FileReader();
   r.onload = () => {
     let j;
-    try { j = JSON.parse(r.result); } catch (e) { toast('Die Datei ist keine gültige JSON-Datei', true); return; }
+    try { j = JSON.parse(r.result); } catch (e) { toast('This is not a valid JSON file', true); return; }
     const id = findKey(j, 'clientid', 0), sec = findKey(j, 'clientsecret', 0);
-    if (!id || !sec){ toast('In der Datei wurden keine OpenSky-Zugangsdaten gefunden', true); return; }
+    if (!id || !sec){ toast('No OpenSky credentials found in this file', true); return; }
     setAcct(id, sec);
   };
-  r.onerror = () => toast('Die Datei konnte nicht gelesen werden', true);
+  r.onerror = () => toast('The file could not be read', true);
   r.readAsText(f);
 }
 const drop = $('#drop'), file = $('#file');
@@ -477,18 +477,18 @@ $('#acctRemove').onclick = () => { acct = null; renderAcct(); };
 $('#mApply').onclick = () => { if (setAcct($('#mid').value.trim(), $('#msec').value.trim())){ $('#mid').value = ''; $('#msec').value = ''; } };
 renderAcct();
 
-/* ---------- Speichern ---------- */
+/* ---------- Save ---------- */
 $('#save').onclick = async () => {
   const p = new URLSearchParams();
   if (CFG.pin){
     const pin = $('#pin').value;
-    if (!pin) return fail('Bitte die Geräte-PIN eingeben', '#pin');
+    if (!pin) return fail('Please enter the device PIN', '#pin');
     p.set('pin', pin);
   }
   const ssid = other ? $('#ssidOther').value.trim() : sel;
-  if (!ssid) return other ? fail('Bitte den Namen des WLANs eingeben', '#ssidOther') : fail('Bitte ein WLAN auswählen');
+  if (!ssid) return other ? fail('Please enter the name of the Wi-Fi network', '#ssidOther') : fail('Please choose a Wi-Fi network');
   const c = parseCoords(coords.value);
-  if (!c) return fail('Bitte deinen Standort eingeben', '#coords');
+  if (!c) return fail('Please enter your location', '#coords');
 
   p.set('ssid', ssid);
   p.set('pass', $('#pwWrap').hidden ? '' : $('#pass').value);
@@ -500,21 +500,21 @@ $('#save').onclick = async () => {
   if (acct){ p.set('oid', acct.id); p.set('osec', acct.secret); }
 
   const btn = $('#save'), label = btn.innerHTML;
-  btn.disabled = true; btn.innerHTML = '<span class="spin"></span><span>Wird gespeichert …</span>';
+  btn.disabled = true; btn.innerHTML = '<span class="spin"></span><span>Saving …</span>';
   try {
     const r = await fetch('/save', {method: 'POST', body: p, headers: {'X-DeskRadar': '1'}});
     const t = await r.text();
-    if (!r.ok) throw new Error(t || 'Fehler ' + r.status);
-    const b = document.createElement('b'); b.textContent = '„' + ssid + '“';
-    const t1 = document.createTextNode('Der DeskRadar startet neu und verbindet sich mit ');
+    if (!r.ok) throw new Error(t || 'Error ' + r.status);
+    const b = document.createElement('b'); b.textContent = '“' + ssid + '”';
+    const t1 = document.createTextNode('The DeskRadar restarts and connects to ');
     const t2 = document.createTextNode(HOME
-      ? `. In wenigen Sekunden ist er wieder unter ${CFG.host} erreichbar.`
-      : '. Das Setup-WLAN verschwindet dabei – du kannst dieses Fenster jetzt schliessen.');
-    $('#doneTitle').textContent = HOME ? 'Gespeichert!' : 'Alles bereit!';
+      ? `. In a few seconds it will be back at ${CFG.host}.`
+      : '. The setup Wi-Fi disappears now, so you can close this window.');
+    $('#doneTitle').textContent = HOME ? 'Saved!' : 'All set!';
     $('#doneText').replaceChildren(t1, b, t2);
     $('#done').hidden = false;
   } catch (e) {
-    toast(e.message && !/fetch|network/i.test(e.message) ? e.message : 'Keine Verbindung zum DeskRadar', true);
+    toast(e.message && !/fetch|network/i.test(e.message) ? e.message : 'No connection to the DeskRadar', true);
     btn.disabled = false; btn.innerHTML = label;
   }
 };
