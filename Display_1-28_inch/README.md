@@ -56,14 +56,14 @@ Four parts that click together without screws and without glue. USB-C comes out 
 |---|---|---|
 | [`1_Case_1-28_V2.stl`](3D/1_Case_1-28_V2.stl) | case | closed side down |
 | [`2_Side_Cover_1-28_V2.stl`](3D/2_Side_Cover_1-28_V2.stl) | side cover | outside down |
-| [`3_Screen_Plate_1-28_V2.stl`](3D/3_Screen_Plate_1-28_V2.stl) | plate with the round opening | front down |
-| [`4_Clamp_Frame_1-28_V2.stl`](3D/4_Clamp_Frame_1-28_V2.stl) | holds the display from behind | flat, feet up |
+| [`3_Screen_Plate_1-28_V3.stl`](3D/3_Screen_Plate_1-28_V3.stl) | plate with the round opening | front down |
+| [`4_Clamp_Frame_1-28_V3.stl`](3D/4_Clamp_Frame_1-28_V3.stl) | holds the display from behind | flat, feet up |
 
 PLA, 0.2 mm layer height, no supports, about 95 g in total. Assembly is described in the build guide, station 5.
 
-**The current version is V2.** Size and version are part of the file name and engraved on every part (`1,28 V2`), in a place you no longer see after assembly. Parts without this mark are V1. V2 differs from the last V1 only by the mark, so the parts fit together. When a part changes, it goes into `3D/` with a new number and its predecessor into the archive.
+**Current versions: screen plate and clamp frame V3, all other parts V2.** Size and version are part of the file name and engraved on every part (`1,28 V3`), in a place you no longer see after assembly. Parts without this mark are V1. V2 differs from the last V1 only by the mark, so the parts fit together. Print the V3 screen plate and the V3 clamp frame together; both fit into the V2 case. What V3 changes, based on a test print of the 2.1" version: the clamp frame is 0.5 mm wider, the hooks reach further over it, and the opening is 0.3 mm larger. The 1.28" version itself has not been test-printed yet. When a part changes, it goes into `3D/` with a new number and its predecessor into the archive.
 
-[`3D/Archive/`](3D/Archive/) contains V1 as STL and the earlier print plate (3MF).
+[`3D/Archive/`](3D/Archive/) contains V1 and replaced V2 parts as STL and the earlier print plate (3MF).
 
 ## Uploading the program
 
