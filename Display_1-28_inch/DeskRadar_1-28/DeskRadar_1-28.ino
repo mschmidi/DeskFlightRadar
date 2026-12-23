@@ -1,40 +1,39 @@
 /*
-   DeskRadar - Tisch-Flugradar (ESP32 + rundes Display 2,1" GC9B72 oder 1,28" GC9A01)
+   DeskRadar - desktop flight radar (ESP32 + round display, 2.1" GC9B72 or 1.28" GC9A01)
 
-   Basiert auf "code V8" von arvis91 / GeGeLv
-   (https://github.com/arvis91/deskradar), ueberarbeitet:
+   Based on "code V8" by arvis91 / GeGeLv
+   (https://github.com/arvis91/deskradar), reworked:
 
-     - Abrufintervall wird aus dem OpenSky-Tageskontingent berechnet
-       (Original lief nach ~12 h ins Limit), HTTP 429 wertet den Header
-       X-Rate-Limit-Retry-After-Seconds aus.
-     - Setup-WLAN mit zufaelligem Passwort (als WLAN-QR-Code auf dem Display,
-       mit der Handy-Kamera scannen),
-       Captive-Portal (Seite oeffnet sich automatisch), gespeicherte
-       Passwoerter/Secrets werden nie mehr ins HTML geschrieben,
-       WLAN-Namen werden HTML-escaped.
-     - Moderne Einrichtungsseite (setup_page.h), OpenSky-Zugangsdaten
-       per credentials.json-Datei. Im Heim-WLAN jederzeit erreichbar unter
-       http://deskradar.local (oder der IP-Adresse).
-     - Flugroute (z. B. ZRH -> LHR) unter dem Rufzeichen, von adsbdb.com.
-     - API-Antwort wird gestreamt und gefiltert geparst, Parse-Fehler
-       werden erkannt.
-     - Netzwerk laeuft in einem eigenen FreeRTOS-Task auf Core 0, die
-       Animation ruckelt beim Abruf nicht mehr.
-     - Es werden die 30 NAECHSTEN Flugzeuge angezeigt, Flugzeuge am Boden
-       koennen ausgeblendet werden, geo_altitude als Hoehen-Fallback,
-       fehlendes Rufzeichen -> ICAO24-Adresse.
-     - Entfernungsringe passen zur Darstellung und sind beschriftet,
-       Beschriftungen ueberlappen sich nicht mehr.
-     - Kein millis()-Ueberlauf-Problem beim Token mehr (49 Tage).
-     - Fehler/Limits werden auf dem Display angezeigt.
+     - The request interval is calculated from the daily OpenSky quota
+       (the original hit the limit after ~12 h); HTTP 429 evaluates the
+       X-Rate-Limit-Retry-After-Seconds header.
+     - Setup Wi-Fi with a random password (shown as a Wi-Fi QR code on the
+       display, scan it with the phone camera), captive portal (the page
+       opens by itself), stored passwords/secrets are never written into
+       the HTML, Wi-Fi names are HTML-escaped.
+     - Modern setup page (setup_page.h), OpenSky credentials via the
+       credentials.json file. On the home Wi-Fi it is always available at
+       http://deskradar.local (or the IP address).
+     - Flight route (e.g. ZRH -> LHR) below the callsign, from adsbdb.com.
+     - The API response is streamed and parsed with a filter, parse errors
+       are detected.
+     - Networking runs in its own FreeRTOS task on core 0, so the animation
+       no longer stutters during requests.
+     - The 30 NEAREST aircraft are shown, aircraft on the ground can be
+       hidden, geo_altitude as altitude fallback, missing callsign ->
+       ICAO24 address.
+     - Range rings match the display and are labelled, labels no longer
+       overlap.
+     - No more millis() overflow problem with the token (49 days).
+     - Errors/limits are shown on the display.
 
-   Gespeicherte Einstellungen (Preferences "radar-config") sind kompatibel
-   zur Original-V8; ein bereits eingerichtetes Geraet behaelt seine Daten.
+   Stored settings (Preferences "radar-config") are compatible with the
+   original V8; a device that is already set up keeps its data.
 
-   Laeuft auf ESP32-WROOM/ESP32U und ESP32-C3 (z. B. "ESP32-C3 Super Mini").
+   Runs on ESP32-WROOM/ESP32U and ESP32-C3 (e.g. "ESP32-C3 Super Mini").
 
-   Benoetigt: ESP32 Arduino Core, ArduinoJson >= 7, LovyanGFX >= 1.2.28
-   (Display-Auswahl, Pins und Einstellungen siehe display.h).
+   Requires: ESP32 Arduino core, ArduinoJson >= 7, LovyanGFX >= 1.2.28
+   (display selection, pins and settings: see display.h).
 */
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
@@ -45,15 +44,15 @@
 #include <Preferences.h>
 #include <ESPmDNS.h>
 #include <math.h>
-#include <qrcode.h>   // QR-Code-Generator aus dem ESP32-Core (keine Zusatz-Library noetig)
-#include "display.h"     // Display-Treiber und Pins (eigener Tab)
-#include "setup_page.h"  // Einrichtungsseite (eigener Tab)
+#include <qrcode.h>   // QR code generator from the ESP32 core (no extra library needed)
+#include "display.h"     // display driver and pins (own tab)
+#include "setup_page.h"  // setup page (own tab)
 
 // ---------------------------------------------------------------------------
 // Hardware
 // ---------------------------------------------------------------------------
-// Die Display-Pins und der Backlight-Pin stehen in display.h.
-// BOOT-Taster: 3 s halten = Einstellungsmodus
+// The display pins and the backlight pin are defined in display.h.
+// BOOT button: hold for 3 s = settings mode
 #if CONFIG_IDF_TARGET_ESP32C3
 const int SETTINGS_BUTTON_PIN = 9;   // ESP32-C3 Super Mini
 #else
@@ -61,47 +60,47 @@ const int SETTINGS_BUTTON_PIN = 0;   // ESP32-WROOM / ESP32U DevKit
 #endif
 
 // ---------------------------------------------------------------------------
-// Sicherheit
+// Security
 // ---------------------------------------------------------------------------
-// Das Setup-WLAN ist mit einem Zufallspasswort geschuetzt, das nur auf dem
-// Display steht. Eine zusaetzliche PIN ist daher optional ("" = keine PIN).
+// The setup Wi-Fi is protected by a random password that is shown only on the
+// display. An additional PIN is therefore optional ("" = no PIN).
 const char* DEVICE_PIN = "";
 const char* AP_SSID    = "DeskRadar-Setup";
-const char* MDNS_NAME  = "deskradar";   // Einstellungen im Heim-WLAN: http://deskradar.local
+const char* MDNS_NAME  = "deskradar";   // settings on the home Wi-Fi: http://deskradar.local
 
-// Root-Zertifikat (PEM) fuer opensky-network.org. Bei nullptr wird das
-// Zertifikat - wie im Original - NICHT geprueft. Wer die Verbindung absichern
-// will, traegt hier die Root-CA der OpenSky-Server ein (im Browser ansehbar).
+// Root certificate (PEM) for opensky-network.org. With nullptr the certificate
+// is NOT verified, same as in the original. To secure the connection, enter the
+// root CA of the OpenSky servers here (can be viewed in a browser).
 const char* OPENSKY_ROOT_CA = nullptr;
 
 // ---------------------------------------------------------------------------
-// OpenSky-Kontingent (siehe https://openskynetwork.github.io/opensky-api/rest.html)
+// OpenSky quota (see https://openskynetwork.github.io/opensky-api/rest.html)
 // ---------------------------------------------------------------------------
-const long  CREDITS_PER_DAY_AUTH  = 4000;  // angemeldeter Benutzer
-const long  CREDITS_PER_DAY_GUEST = 400;   // anonym
-const float BUDGET_SAFETY         = 1.10;  // 10 % Reserve
-const unsigned long MIN_POLL_MS   = 10000; // OpenSky liefert max. alle 5-10 s neue Daten
+const long  CREDITS_PER_DAY_AUTH  = 4000;  // signed-in user
+const long  CREDITS_PER_DAY_GUEST = 400;   // anonymous
+const float BUDGET_SAFETY         = 1.10;  // 10 % reserve
+const unsigned long MIN_POLL_MS   = 10000; // OpenSky provides new data every 5-10 s at most
 const float MIN_RANGE_KM          = 5.0;
-const float MAX_RANGE_KM          = 250.0; // groessere Gebiete = mehr RAM + mehr Credits
+const float MAX_RANGE_KM          = 250.0; // larger areas = more RAM + more credits
 
 // ---------------------------------------------------------------------------
-// Anzeige
+// Display
 // ---------------------------------------------------------------------------
-const int   CX = SCREEN_SIZE / 2, CY = SCREEN_SIZE / 2;   // Radarmitte
-const int   PLOT_R  = SCREEN_SIZE * 11 / 24;   // Radius, der der eingestellten Reichweite entspricht
-const int   BEZEL_R = CX - (SCREEN_SIZE > 240 ? 3 : 2);   // Aeusserer Rand
+const int   CX = SCREEN_SIZE / 2, CY = SCREEN_SIZE / 2;   // radar center
+const int   PLOT_R  = SCREEN_SIZE * 11 / 24;   // radius that corresponds to the configured range
+const int   BEZEL_R = CX - (SCREEN_SIZE > 240 ? 3 : 2);   // outer edge
 const int   MAX_TARGETS = 30;
-const float SWEEP_SPEED = 1.25;   // Drehgeschwindigkeit des Radarstrahls (rad / s, ca. 5 s pro Runde)
-const float SWEEP_TRAIL = 1.08;   // Laenge des Nachleuchtens (rad)
-const int   MIN_FADE    = 50;     // Minimale Helligkeit der Ziele bei aktivem Strahl
+const float SWEEP_SPEED = 1.25;   // rotation speed of the radar sweep (rad / s, about 5 s per turn)
+const float SWEEP_TRAIL = 1.08;   // length of the afterglow (rad)
+const int   MIN_FADE    = 50;     // minimum brightness of the targets while the sweep is on
 
 #if DISPLAY_TYPE == DISPLAY_GC9B72
-const unsigned long FRAME_MS = 66;                          // ~15 FPS (ein Vollbild braucht ueber SPI allein ca. 40 ms)
-const lgfx::IFont* const FONT_SMALL = &fonts::DejaVu12;     // Radar-Beschriftung
-const lgfx::IFont* const FONT_TEXT  = &fonts::DejaVu18;     // Statusseiten
-const int LINE_H        = 13;                               // Zeilenhoehe von FONT_SMALL
-const int TEXT_MID      = 6;                                // Mitte der Buchstaben ab Oberkante
-const int ROUTE_ARROW_W = 11;                               // Breite des Routen-Pfeils inkl. Abstand
+const unsigned long FRAME_MS = 66;                          // ~15 FPS (a full frame takes about 40 ms over SPI alone)
+const lgfx::IFont* const FONT_SMALL = &fonts::DejaVu12;     // radar labels
+const lgfx::IFont* const FONT_TEXT  = &fonts::DejaVu18;     // status screens
+const int LINE_H        = 13;                               // line height of FONT_SMALL
+const int TEXT_MID      = 6;                                // middle of the letters, measured from the top
+const int ROUTE_ARROW_W = 11;                               // width of the route arrow including spacing
 #else
 const unsigned long FRAME_MS = 40;                          // ~25 FPS
 const lgfx::IFont* const FONT_SMALL = &fonts::Font0;
@@ -110,45 +109,45 @@ const int LINE_H        = 10;
 const int TEXT_MID      = 3;
 const int ROUTE_ARROW_W = 9;
 #endif
-const int LABEL_MAX_DY = px(150);                           // Labels hoechstens so weit ueber/unter der Mitte
+const int LABEL_MAX_DY = px(150);                           // maximum distance of labels above/below the center
 
-// Das Radarbild (Sprite) hat 16 feste Farben mit 4 Bit pro Pixel: beim 2,1"-Display
-// 65 KB statt 130 KB bei 8 Bit. Mehr RAM bleibt auf dem ESP32-C3 neben WLAN und TLS nicht frei.
-// In das Sprite wird mit diesen Farbnummern gezeichnet, nicht mit TFT_...-Farben.
+// The radar image (sprite) has 16 fixed colors at 4 bits per pixel: 65 KB on the 2.1"
+// display instead of 130 KB at 8 bits. The ESP32-C3 has no more RAM to spare next to Wi-Fi and TLS.
+// Drawing into the sprite uses these color numbers, not the TFT_... colors.
 const int COL_BLACK  = 0;
-const int COL_GREEN1 = 1;                 // 1..9 = Gruen, dunkel bis hell
+const int COL_GREEN1 = 1;                 // 1..9 = green, dark to bright
 const int COL_GREEN  = 9;
-const int COL_GRID   = 3;                 // Ringe und Achsen
-const int COL_DIM    = 5;                 // dezenter Text
-const int COL_WHITE1 = 10;                // 10..14 = Grau bis Weiss (Flugzeuge)
+const int COL_GRID   = 3;                 // rings and axes
+const int COL_DIM    = 5;                 // subtle text
+const int COL_WHITE1 = 10;                // 10..14 = gray to white (aircraft)
 const int COL_WHITE  = 14;
 const int COL_ORANGE = 15;
 
 // ---------------------------------------------------------------------------
-// Flugrouten (Start -> Ziel) von adsbdb.com, z. B. "ZRH -> LHR" unter dem Rufzeichen.
-// OpenSky kennt das Ziel laufender Fluege nicht; adsbdb liefert die geplante
-// Route zum Rufzeichen (gut fuer Linienfluege, nicht fuer Privat-/Militaerfluege).
+// Flight routes (origin -> destination) from adsbdb.com, e.g. "ZRH -> LHR" below the callsign.
+// OpenSky does not know the destination of flights in progress; adsbdb provides the planned
+// route for the callsign (good for scheduled flights, not for private/military flights).
 // ---------------------------------------------------------------------------
 const int           ROUTE_CACHE_SIZE    = 64;
-const unsigned long ROUTE_LOOKUP_GAP_MS = 1500;                    // hoechstens 1 Abfrage / 1.5 s
-const unsigned long ROUTE_TTL_MS        = 6UL * 3600UL * 1000UL;   // Route 6 h merken
-const unsigned long ROUTE_RETRY_MS      = 5UL * 60UL * 1000UL;     // nach Verbindungsfehler
+const unsigned long ROUTE_LOOKUP_GAP_MS = 1500;                    // at most 1 request / 1.5 s
+const unsigned long ROUTE_TTL_MS        = 6UL * 3600UL * 1000UL;   // keep a route for 6 h
+const unsigned long ROUTE_RETRY_MS      = 5UL * 60UL * 1000UL;     // after a connection error
 
 // ---------------------------------------------------------------------------
-// Datentypen & globaler Zustand
+// Data types & global state
 // ---------------------------------------------------------------------------
 struct Target {
   int16_t x, y;
-  float   angle;       // Winkel von der Radarmitte aus (fuer das Ausblenden)
-  float   heading;     // Flugrichtung (fuer das Dreieck)
+  float   angle;       // angle as seen from the radar center (for fading)
+  float   heading;     // flight direction (for the triangle)
   bool    hasHeading;
   char    callsign[9];
   char    details[20];
-  char    from[5];     // Route (IATA-Code, z. B. "ZRH"); leer = unbekannt
+  char    from[5];     // route (IATA code, e.g. "ZRH"); empty = unknown
   char    to[5];
 };
 
-// Zwischenspeicher fuer Flugrouten (nur im Netzwerk-Task benutzt)
+// Cache for flight routes (used only in the network task)
 enum RouteState : uint8_t { ROUTE_EMPTY, ROUTE_OK, ROUTE_NONE, ROUTE_ERROR };
 struct RouteEntry {
   char          callsign[9];
@@ -157,15 +156,15 @@ struct RouteEntry {
   unsigned long fetchedAt;
 };
 
-// Rechteck fuer die Label-Kollisionspruefung. Muss hier oben stehen, weil die
-// Arduino IDE Funktionsprototypen (z. B. fuer overlaps()) an den Dateianfang setzt.
+// Rectangle for the label collision check. Has to be up here because the
+// Arduino IDE puts function prototypes (e.g. for overlaps()) at the top of the file.
 struct Box { int16_t x, y, w, h; };
 
 struct Config {
   float  lat, lon, rangeKm;
   bool   sweep, metric, hideGround;
   String ssid, pass;
-  String clientId, clientSecret;   // leer = anonymer Zugang
+  String clientId, clientSecret;   // empty = anonymous access
 } cfg;
 
 RadarDisplay tft;
@@ -176,30 +175,30 @@ DNSServer   dnsServer;
 
 bool   portalMode  = false;
 bool   needsReboot = false;
-String wifiNetsJson = "[]";   // gefundene WLANs fuer die Einrichtungsseite
-unsigned long lastScanStart = 0;   // Hintergrund-Suche im Heim-WLAN
+String wifiNetsJson = "[]";   // Wi-Fi networks found, for the setup page
+unsigned long lastScanStart = 0;   // background scan on the home Wi-Fi
 String apPassword  = "";
 
-// Bounding-Box & Intervall
+// Bounding box & interval
 String lamin, lomin, lamax, lomax;
 unsigned long pollIntervalMs = 60000;
 
-// OpenSky-Token (nur im Netzwerk-Task benutzt)
+// OpenSky token (used only in the network task)
 String        accessToken = "";
 unsigned long tokenObtainedAt = 0;
 unsigned long tokenLifetimeMs = 0;
 
-// Zwischen Netzwerk-Task (Core 0) und Anzeige (Core 1) geteilte Daten
+// Data shared between the network task (core 0) and the display (core 1)
 SemaphoreHandle_t dataMutex;
 Target sharedTargets[MAX_TARGETS];
 int    sharedCount   = 0;
 bool   sharedNew     = false;
-bool   sharedFetched = false;  // mind. ein erfolgreicher Abruf
-char   sharedStatus[48] = "Lade Daten...";
+bool   sharedFetched = false;  // at least one successful request
+char   sharedStatus[48] = "Loading data...";
 
 RouteEntry routeCache[ROUTE_CACHE_SIZE];
 
-// Nur von der Anzeige benutzt
+// Used only by the display
 Target targets[MAX_TARGETS];
 int    numTargets = 0;
 char   statusText[48] = "";
@@ -209,7 +208,7 @@ float  sweepAngle = 0.0;
 unsigned long lastDrawTime = 0;
 
 // ---------------------------------------------------------------------------
-// Hilfsfunktionen
+// Helper functions
 // ---------------------------------------------------------------------------
 void setStatus(const char* msg) {
   xSemaphoreTake(dataMutex, portMAX_DELAY);
@@ -248,7 +247,7 @@ void setupTls(WiFiClientSecure& client) {
 }
 
 // ---------------------------------------------------------------------------
-// Konfiguration
+// Configuration
 // ---------------------------------------------------------------------------
 void calculateBoundingBox() {
   float dLat = cfg.rangeKm / 111.1;
@@ -258,20 +257,20 @@ void calculateBoundingBox() {
   lomin = String(cfg.lon - dLon, 4);
   lomax = String(cfg.lon + dLon, 4);
 
-  // Credits pro Abfrage nach Flaeche der Bounding-Box (Quadratgrad)
+  // Credits per request, depending on the area of the bounding box (square degrees)
   float area = (2 * dLat) * (2 * dLon);
   int credits = area <= 25 ? 1 : area <= 100 ? 2 : area <= 400 ? 3 : 4;
   long budget = cfg.clientId.length() > 0 ? CREDITS_PER_DAY_AUTH : CREDITS_PER_DAY_GUEST;
   pollIntervalMs = (unsigned long)ceil(86400000.0 * credits * BUDGET_SAFETY / budget);
   if (pollIntervalMs < MIN_POLL_MS) pollIntervalMs = MIN_POLL_MS;
 
-  Serial.printf("Bounding-Box %.2f Quadratgrad, %d Credit(s)/Abfrage, Intervall %lu s\n",
+  Serial.printf("Bounding box %.2f square degrees, %d credit(s)/request, interval %lu s\n",
                 area, credits, pollIntervalMs / 1000);
 }
 
 void loadConfiguration() {
   preferences.begin("radar-config", true);
-  cfg.lat        = preferences.getFloat("lat", 56.9236);   // Standard: Riga (wie Original)
+  cfg.lat        = preferences.getFloat("lat", 56.9236);   // default: Riga (same as the original)
   cfg.lon        = preferences.getFloat("lon", 23.9711);
   cfg.rangeKm    = constrain(preferences.getFloat("range", 50.0), MIN_RANGE_KM, MAX_RANGE_KM);
   cfg.sweep      = preferences.getBool("sweep", true);
@@ -290,19 +289,19 @@ void loadConfiguration() {
 }
 
 // ---------------------------------------------------------------------------
-// Setup-Portal
+// Setup portal
 // ---------------------------------------------------------------------------
-// ESP32-C3 Super Mini: Die Antenne ist schlecht abgestimmt. Mit voller
-// Sendeleistung schlagen WLAN-Verbindungen oft fehl (Handy findet/verbindet das
-// Setup-WLAN nicht, Heim-WLAN verbindet nicht). 8.5 dBm reicht auf dem Tisch.
-// Muss nach jedem WiFi.mode() gesetzt werden.
+// ESP32-C3 Super Mini: the antenna is poorly matched. At full transmit
+// power, Wi-Fi connections often fail (phone cannot find or join the setup
+// Wi-Fi, home Wi-Fi does not connect). 8.5 dBm is enough on a desk.
+// Has to be set after every WiFi.mode().
 void applyTxPower() {
 #if CONFIG_IDF_TARGET_ESP32C3
   WiFi.setTxPower(WIFI_POWER_8_5dBm);
 #endif
 }
 
-// Baut aus dem Ergebnis von WiFi.scanNetworks() die WLAN-Liste fuer die Seite
+// Builds the Wi-Fi list for the page from the result of WiFi.scanNetworks()
 void buildNetsJson(int n) {
   JsonDocument nets;
   JsonArray list = nets.to<JsonArray>();
@@ -311,7 +310,7 @@ void buildNetsJson(int n) {
     if (ssid.length() == 0) continue;
     int  rssi = WiFi.RSSI(i);
     bool dup  = false;
-    for (JsonObject o : list) {             // Duplikate (Mesh): staerkstes Signal behalten
+    for (JsonObject o : list) {             // duplicates (mesh): keep the strongest signal
       if (ssid == o["s"].as<const char*>()) {
         if (rssi > o["r"].as<int>()) o["r"] = rssi;
         dup = true;
@@ -322,14 +321,14 @@ void buildNetsJson(int n) {
     JsonObject o = list.add<JsonObject>();
     o["s"] = ssid;
     o["r"] = rssi;
-    o["l"] = WiFi.encryptionType(i) != WIFI_AUTH_OPEN;   // mit Passwort
+    o["l"] = WiFi.encryptionType(i) != WIFI_AUTH_OPEN;   // password protected
   }
   WiFi.scanDelete();
   wifiNetsJson = "";
   serializeJson(nets, wifiNetsJson);
 }
 
-// Setup-Modus: blockierende Suche vor dem Start des Setup-WLANs
+// Setup mode: blocking scan before the setup Wi-Fi starts
 void runNetworkScan() {
   WiFi.persistent(false);
   WiFi.mode(WIFI_STA);
@@ -338,15 +337,15 @@ void runNetworkScan() {
   delay(100);
 
   int n = WiFi.scanNetworks();
-  Serial.printf("Portal: %d WLAN(s) gefunden\n", n);
+  Serial.printf("Portal: %d network(s) found\n", n);
   buildNetsJson(n);
 }
 
-// Heim-WLAN: Suche im Hintergrund starten (Verbindung bleibt bestehen),
-// das Ergebnis holt loop() mit pollNetworkScan() ab
+// Home Wi-Fi: start a scan in the background (the connection stays up),
+// loop() picks up the result with pollNetworkScan()
 void startBackgroundScan() {
   if (WiFi.scanComplete() == WIFI_SCAN_RUNNING) return;
-  if (lastScanStart != 0 && millis() - lastScanStart < 60000) return;  // max. 1x pro Minute
+  if (lastScanStart != 0 && millis() - lastScanStart < 60000) return;  // at most once per minute
   lastScanStart = millis();
   WiFi.scanNetworks(true);
 }
@@ -358,7 +357,7 @@ void pollNetworkScan() {
 
 void ensureApPassword() {
   if (apPassword.length() >= 8) return;
-  const char* alphabet = "abcdefghjkmnpqrstuvwxyz23456789";  // ohne verwechselbare Zeichen
+  const char* alphabet = "abcdefghjkmnpqrstuvwxyz23456789";  // without characters that are easy to mix up
   apPassword = "";
   for (int i = 0; i < 10; i++) apPassword += alphabet[esp_random() % strlen(alphabet)];
   preferences.begin("radar-config", false);
@@ -367,7 +366,7 @@ void ensureApPassword() {
 }
 
 void handleRoot() {
-  // Aktuelle Einstellungen als JSON in die Seite einsetzen (setup_page.h, "__CFG__")
+  // Insert the current settings into the page as JSON (setup_page.h, "__CFG__")
   preferences.begin("radar-config", true);
   bool configured = preferences.getBool("configured", false);
   preferences.end();
@@ -376,69 +375,69 @@ void handleRoot() {
   doc["ssid"]       = cfg.ssid;
   doc["hasPass"]    = cfg.pass.length() > 0;
   if (configured) { doc["lat"] = cfg.lat; doc["lon"] = cfg.lon; }
-  else            { doc["lat"] = nullptr; doc["lon"] = nullptr; }  // neues Geraet: Feld leer lassen
+  else            { doc["lat"] = nullptr; doc["lon"] = nullptr; }  // new device: leave the field empty
   doc["range"]      = (int)cfg.rangeKm;
   doc["minRange"]   = (int)MIN_RANGE_KM;
   doc["maxRange"]   = (int)MAX_RANGE_KM;
   doc["sweep"]      = cfg.sweep;
   doc["metric"]     = cfg.metric;
   doc["hideGround"] = cfg.hideGround;
-  doc["clientId"]   = cfg.clientId;          // das Secret wird nie an die Seite geschickt
+  doc["clientId"]   = cfg.clientId;          // the secret is never sent to the page
   doc["pin"]        = strlen(DEVICE_PIN) > 0;
   doc["nets"]       = serialized(wifiNetsJson);
   doc["mode"]       = portalMode ? "setup" : "home";
   doc["host"]       = String(MDNS_NAME) + ".local";
 
-  if (!portalMode) startBackgroundScan();   // Liste fuer die Seite aktualisieren
+  if (!portalMode) startBackgroundScan();   // refresh the list for the page
 
   String json;
   serializeJson(doc, json);
-  json.replace("<", "\\u003c");             // "</script>" in WLAN-Namen unschaedlich machen
+  json.replace("<", "\\u003c");             // make "</script>" in Wi-Fi names harmless
 
   String page = FPSTR(SETUP_PAGE);
   page.replace("__CFG__", json);
   server.send(200, "text/html; charset=utf-8", page);
 }
 
-// WLAN-Liste nachladen (Heim-WLAN: die Hintergrund-Suche dauert ein paar Sekunden)
+// Reload the Wi-Fi list (home Wi-Fi: the background scan takes a few seconds)
 void handleNets() {
   bool scanning = WiFi.scanComplete() == WIFI_SCAN_RUNNING;
   server.send(200, "application/json", "{\"scanning\":" + String(scanning ? "true" : "false") +
                                        ",\"nets\":" + wifiNetsJson + "}");
 }
 
-// Die Seite speichert per fetch() und zeigt die Antwort selbst an
+// The page saves via fetch() and shows the response itself
 void sendError(const String& msg) {
   server.send(400, "text/plain; charset=utf-8", msg);
 }
 
 void handleSave() {
-  // Eine fremde Webseite koennte sonst per Formular Einstellungen aendern.
-  // Den Header kann nur unsere eigene Seite setzen (Browser blockieren ihn fremd).
-  if (server.header("X-DeskRadar") != "1") { sendError("Ungültige Anfrage"); return; }
-  if (strlen(DEVICE_PIN) > 0 && server.arg("pin") != DEVICE_PIN) { sendError("Falsche PIN"); return; }
+  // Otherwise another website could change settings through a form.
+  // Only our own page can set this header (browsers block it for other sites).
+  if (server.header("X-DeskRadar") != "1") { sendError("Invalid request"); return; }
+  if (strlen(DEVICE_PIN) > 0 && server.arg("pin") != DEVICE_PIN) { sendError("Wrong PIN"); return; }
 
   float lat   = server.arg("lat").toFloat();
   float lon   = server.arg("lon").toFloat();
   float range = server.arg("range").toFloat();
-  if (lat < -90 || lat > 90 || lon < -180 || lon > 180) { sendError("Ungültige Koordinaten"); return; }
-  if (range < MIN_RANGE_KM || range > MAX_RANGE_KM)     { sendError("Ungültige Reichweite"); return; }
+  if (lat < -90 || lat > 90 || lon < -180 || lon > 180) { sendError("Invalid coordinates"); return; }
+  if (range < MIN_RANGE_KM || range > MAX_RANGE_KM)     { sendError("Invalid range"); return; }
 
-  // WLAN: leeres Feld = gespeicherte Werte behalten
+  // Wi-Fi: empty field = keep the stored values
   String ssid = server.arg("ssid");
   String pass = server.arg("pass");
-  if (ssid.length() == 0 && cfg.ssid.length() == 0) { sendError("Bitte ein WLAN auswählen"); return; }
+  if (ssid.length() == 0 && cfg.ssid.length() == 0) { sendError("Please choose a Wi-Fi network"); return; }
   if (ssid.length() > 0 && pass.length() == 0 && ssid == cfg.ssid) pass = cfg.pass;
 
-  // OpenSky: Client-ID normalisieren, leeres Secret = gespeichertes behalten
+  // OpenSky: normalize the client ID, empty secret = keep the stored one
   String oid = server.arg("oid");
   String sec = server.arg("osec");
   oid.trim(); sec.trim();
-  // Client-IDs heissen "<Login>-api-client" - der Login darf eine E-Mail-Adresse sein
+  // Client IDs are named "<login>-api-client" - the login may be an email address
   if (oid.length() > 0 && !oid.endsWith("-api-client")) oid += "-api-client";
   if (oid.length() > 0 && sec.length() == 0) {
     if (oid == cfg.clientId && cfg.clientSecret.length() > 0) sec = cfg.clientSecret;
-    else { sendError("Das OpenSky-Client-Secret fehlt"); return; }
+    else { sendError("The OpenSky client secret is missing"); return; }
   }
 
   preferences.begin("radar-config", false);
@@ -469,8 +468,8 @@ void handleSave() {
 }
 
 void handleNotFound() {
-  if (!portalMode) { server.send(404, "text/plain", "Nicht gefunden"); return; }
-  // Captive-Portal: jede fremde URL (z. B. /generate_204) auf die Setup-Seite umleiten
+  if (!portalMode) { server.send(404, "text/plain", "Not found"); return; }
+  // Captive portal: redirect any other URL (e.g. /generate_204) to the setup page
   server.sendHeader("Location", "http://" + WiFi.softAPIP().toString() + "/", true);
   server.send(302, "text/plain", "");
 }
@@ -485,28 +484,28 @@ void startWebServer() {
   server.begin();
 }
 
-// Heim-WLAN: Einstellungsseite unter http://deskradar.local (und unter der IP)
+// Home Wi-Fi: settings page at http://deskradar.local (and at the IP address)
 void startHomeWebServer() {
-  // Hinweis: Kein IPv6 einschalten - der Webserver des ESP32-Core 2.0.x hoert nur
-  // auf IPv4, Geraete die "deskradar.local" per IPv6 aufloesen erreichen ihn dann nicht.
+  // Note: do not enable IPv6 - the web server of ESP32 core 2.0.x only listens
+  // on IPv4, so devices that resolve "deskradar.local" via IPv6 cannot reach it.
   if (MDNS.begin(MDNS_NAME)) {
     MDNS.addService("http", "tcp", 80);
-    Serial.printf("Einstellungen: http://%s.local  oder  http://%s\n", MDNS_NAME, WiFi.localIP().toString().c_str());
+    Serial.printf("Settings: http://%s.local  or  http://%s\n", MDNS_NAME, WiFi.localIP().toString().c_str());
   } else {
-    Serial.println("mDNS konnte nicht gestartet werden");
+    Serial.println("mDNS could not be started");
   }
   startWebServer();
-  // Keine WLAN-Suche beim Start: sie stoert die erste OpenSky-Abfrage.
-  // Gesucht wird erst, wenn jemand die Einstellungsseite oeffnet.
+  // No Wi-Fi scan at startup: it disturbs the first OpenSky request.
+  // The scan only runs once someone opens the settings page.
 }
 
-// --- WLAN-QR-Code ----------------------------------------------------------
-// Standardformat "WIFI:T:WPA;S:<Name>;P:<Passwort>;;" - wird von der Kamera-App
-// von iPhone und Android erkannt ("Mit WLAN verbinden"). Danach oeffnet sich
-// die Einstellungsseite automatisch (Captive-Portal).
-const int QR_CY     = px(177);   // Mitte des QR-Codes
-const int QR_MAX_PX = px(210);   // max. Kantenlaenge inkl. weissem Rand (passt ins runde Display)
-const int QR_QUIET  = 2;     // weisser Rand in Modulen
+// --- Wi-Fi QR code ----------------------------------------------------------
+// Standard format "WIFI:T:WPA;S:<name>;P:<password>;;" - recognized by the camera
+// app on iPhone and Android ("Join network"). The settings page then opens
+// by itself (captive portal).
+const int QR_CY     = px(177);   // center of the QR code
+const int QR_MAX_PX = px(210);   // max. edge length including the white border (fits the round display)
+const int QR_QUIET  = 2;     // white border in modules
 
 String wifiQrEscape(const String& in) {
   String out;
@@ -518,7 +517,7 @@ String wifiQrEscape(const String& in) {
   return out;
 }
 
-// Wird von esp_qrcode_generate() aufgerufen, solange der Code im Speicher liegt
+// Called by esp_qrcode_generate() while the code is in memory
 void drawQrCallback(esp_qrcode_handle_t qr) {
   int size  = esp_qrcode_get_size(qr);
   int total = size + 2 * QR_QUIET;
@@ -543,27 +542,27 @@ bool drawWifiQrScreen() {
   esp_qrcode_config_t qrCfg = ESP_QRCODE_CONFIG_DEFAULT();
   qrCfg.display_func       = drawQrCallback;
   qrCfg.max_qrcode_version = 10;
-  qrCfg.qrcode_ecc_level   = ESP_QRCODE_ECC_MED;   // etwas robuster beim Abfotografieren
+  qrCfg.qrcode_ecc_level   = ESP_QRCODE_ECC_MED;   // a bit more robust when photographed
   if (esp_qrcode_generate(&qrCfg, payload.c_str()) != ESP_OK) return false;
 
   tft.setTextColor(TFT_GREEN, TFT_BLACK);
-  tft.drawCentreString("EINSTELLUNGEN", CX, px(48), FONT_TEXT);
+  tft.drawCentreString("SETTINGS", CX, px(48), FONT_TEXT);
   tft.setTextColor(tft.color565(0, 150, 0), TFT_BLACK);
-  tft.drawCentreString("Mit Handy-Kamera scannen", CX, px(288), FONT_SMALL);
+  tft.drawCentreString("Scan with phone camera", CX, px(288), FONT_SMALL);
   tft.drawCentreString(WiFi.softAPIP().toString(), CX, px(306), FONT_SMALL);
   return true;
 }
 
-// Fallback: WLAN-Name und Passwort als Text (wie bisher)
+// Fallback: Wi-Fi name and password as text
 void drawWifiTextScreen() {
   tft.setTextColor(TFT_GREEN, TFT_BLACK);
-  tft.drawCentreString("EINSTELLUNGEN", CX, px(82), FONT_TEXT);
+  tft.drawCentreString("SETTINGS", CX, px(82), FONT_TEXT);
   tft.setTextColor(tft.color565(0, 150, 0), TFT_BLACK);
-  tft.drawCentreString("WLAN:", CX, px(124), FONT_TEXT);
+  tft.drawCentreString("Wi-Fi:", CX, px(124), FONT_TEXT);
   tft.setTextColor(TFT_WHITE, TFT_BLACK);
   tft.drawCentreString(AP_SSID, CX, px(148), FONT_TEXT);
   tft.setTextColor(tft.color565(0, 150, 0), TFT_BLACK);
-  tft.drawCentreString("Passwort:", CX, px(186), FONT_TEXT);
+  tft.drawCentreString("Password:", CX, px(186), FONT_TEXT);
   tft.setTextColor(TFT_WHITE, TFT_BLACK);
   tft.drawCentreString(apPassword, CX, px(210), FONT_TEXT);
   tft.setTextColor(tft.color565(0, 150, 0), TFT_BLACK);
@@ -572,27 +571,27 @@ void drawWifiTextScreen() {
 
 void startPortal() {
   portalMode = true;
-  updateStatusScreen("WLAN-SUCHE...", "", TFT_GREEN);
-  Serial.println("Portal: suche WLANs...");
+  updateStatusScreen("WI-FI SCAN...", "", TFT_GREEN);
+  Serial.println("Portal: scanning for networks...");
   runNetworkScan();
-  Serial.println("Portal: Suche fertig");
+  Serial.println("Portal: scan finished");
   ensureApPassword();
 
   WiFi.mode(WIFI_AP);
   bool apOk = WiFi.softAP(AP_SSID, apPassword.c_str());
   applyTxPower();
-  Serial.printf("Portal: softAP %s\n", apOk ? "ok" : "FEHLGESCHLAGEN");
+  Serial.printf("Portal: softAP %s\n", apOk ? "ok" : "FAILED");
   delay(100);
   dnsServer.start(53, "*", WiFi.softAPIP());
 
   startWebServer();
 
   tft.fillScreen(TFT_BLACK);
-  if (!drawWifiQrScreen()) drawWifiTextScreen();  // Text nur, falls der QR-Code nicht klappt
+  if (!drawWifiQrScreen()) drawWifiTextScreen();  // text only if the QR code fails
 }
 
 // ---------------------------------------------------------------------------
-// OpenSky (laeuft im Netzwerk-Task)
+// OpenSky (runs in the network task)
 // ---------------------------------------------------------------------------
 bool tokenValid() {
   return accessToken.length() > 0 && (millis() - tokenObtainedAt) < tokenLifetimeMs;
@@ -621,7 +620,7 @@ bool refreshOpenSkyToken() {
       ok = accessToken.length() > 0;
     }
   } else {
-    Serial.printf("Token-Fehler: HTTP %d\n", code);
+    Serial.printf("Token error: HTTP %d\n", code);
   }
   http.end();
   return ok;
@@ -666,7 +665,7 @@ void processStates(JsonArray states) {
     float r   = sqrt(dX * dX + dY * dY);
     if (r > cfg.rangeKm) continue;
 
-    // Nur die MAX_TARGETS naechsten behalten
+    // Keep only the MAX_TARGETS nearest
     int slot;
     if (count < MAX_TARGETS) {
       slot = count++;
@@ -694,7 +693,7 @@ void processStates(JsonArray states) {
     applyRoute(t);
   }
 
-  // Nach Entfernung sortieren (naechste zuerst -> bekommen bevorzugt ein Label)
+  // Sort by distance (nearest first -> they get a label first)
   for (int i = 1; i < count; i++) {
     Target tt = cand[i]; float dd = dist[i]; int j = i - 1;
     while (j >= 0 && dist[j] > dd) { cand[j + 1] = cand[j]; dist[j + 1] = dist[j]; j--; }
@@ -709,13 +708,13 @@ void processStates(JsonArray states) {
   xSemaphoreGive(dataMutex);
 }
 
-// Rueckgabe: HTTP-Code, -100 = JSON-Fehler, <0 sonst = Verbindungsfehler
+// Returns: HTTP code, -100 = JSON error, other values <0 = connection error
 int fetchAndMapFlights(long& retryAfterSec) {
   retryAfterSec = 0;
   WiFiClientSecure client;
   setupTls(client);
   HTTPClient http;
-  http.useHTTP10(true);  // kein Chunked-Encoding -> Stream direkt parsebar
+  http.useHTTP10(true);  // no chunked encoding -> stream can be parsed directly
   http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
   http.setTimeout(15000);
 
@@ -731,16 +730,16 @@ int fetchAndMapFlights(long& retryAfterSec) {
   int code = http.GET();
   if (code == 200) {
     JsonDocument filter;
-    filter["states"][0] = true;  // nur die Zustandsvektoren behalten
+    filter["states"][0] = true;  // keep only the state vectors
     JsonDocument doc;
     DeserializationError err = deserializeJson(doc, http.getStream(), DeserializationOption::Filter(filter));
     if (err) {
-      Serial.printf("JSON-Fehler: %s\n", err.c_str());
+      Serial.printf("JSON error: %s\n", err.c_str());
       code = -100;
     } else {
-      processStates(doc["states"].as<JsonArray>());  // "states": null -> leeres Array
+      processStates(doc["states"].as<JsonArray>());  // "states": null -> empty array
       String remaining = http.header("X-Rate-Limit-Remaining");
-      if (remaining.length() > 0) Serial.printf("Verbleibende Credits: %s\n", remaining.c_str());
+      if (remaining.length() > 0) Serial.printf("Credits left: %s\n", remaining.c_str());
     }
   } else if (code == 429) {
     retryAfterSec = http.header("X-Rate-Limit-Retry-After-Seconds").toInt();
@@ -749,15 +748,15 @@ int fetchAndMapFlights(long& retryAfterSec) {
   return code;
 }
 
-// Fuehrt einen Abrufzyklus aus und liefert die Wartezeit bis zum naechsten in ms
+// Runs one request cycle and returns the wait until the next one in ms
 unsigned long fetchCycle() {
   static unsigned long errorBackoff = 15000;
   char msg[48];
 
   if (cfg.clientId.length() > 0 && !tokenValid()) {
-    setStatus("Anmeldung...");
+    setStatus("Signing in...");
     if (!refreshOpenSkyToken()) {
-      setStatus("OpenSky-Login fehlgeschlagen");
+      setStatus("OpenSky login failed");
       return 60000;
     }
   }
@@ -771,8 +770,8 @@ unsigned long fetchCycle() {
     return pollIntervalMs;
   }
   if (code == 401 && cfg.clientId.length() > 0) {
-    accessToken = "";  // Token beim naechsten Versuch neu holen
-    setStatus("OpenSky: nicht autorisiert");
+    accessToken = "";  // get a new token on the next attempt
+    setStatus("OpenSky: not authorized");
     unsigned long wait = errorBackoff;
     errorBackoff = min(errorBackoff * 2, 300000UL);
     return wait;
@@ -780,24 +779,24 @@ unsigned long fetchCycle() {
   if (code == 429) {
     unsigned long waitMs = retryAfter > 0 ? (unsigned long)retryAfter * 1000UL : 15UL * 60UL * 1000UL;
     unsigned long mins = (waitMs + 59999UL) / 60000UL;
-    if (mins >= 120) snprintf(msg, sizeof(msg), "Limit erreicht - %luh Pause", (mins + 59) / 60);
-    else             snprintf(msg, sizeof(msg), "Limit erreicht - %lu min Pause", mins);
+    if (mins >= 120) snprintf(msg, sizeof(msg), "Limit reached - wait %lu h", (mins + 59) / 60);
+    else             snprintf(msg, sizeof(msg), "Limit reached - wait %lu min", mins);
     setStatus(msg);
     return waitMs;
   }
 
-  if (code == -100) snprintf(msg, sizeof(msg), "Antwort zu gross/fehlerhaft");
-  else if (code < 0) snprintf(msg, sizeof(msg), "Keine Verbindung (%d)", code);
-  else               snprintf(msg, sizeof(msg), "API-Fehler %d", code);
+  if (code == -100) snprintf(msg, sizeof(msg), "Response too big/invalid");
+  else if (code < 0) snprintf(msg, sizeof(msg), "No connection (%d)", code);
+  else               snprintf(msg, sizeof(msg), "API error %d", code);
   setStatus(msg);
   unsigned long wait = errorBackoff;
   errorBackoff = min(errorBackoff * 2, 300000UL);  // max. 5 min
   return wait;
 }
 
-// --- Flugrouten -------------------------------------------------------------
-// Nur Rufzeichen von Fluggesellschaften: 3 Buchstaben (ICAO-Code) + Flugnummer,
-// z. B. SWR123, EZY12AB. Kennzeichen (HBXYZ) oder ICAO24-Adressen kennt adsbdb nicht.
+// --- Flight routes ----------------------------------------------------------
+// Airline callsigns only: 3 letters (ICAO code) + flight number,
+// e.g. SWR123, EZY12AB. adsbdb does not know registrations (HBXYZ) or ICAO24 addresses.
 bool looksLikeAirlineCallsign(const char* cs) {
   if (strlen(cs) < 4) return false;
   for (int i = 0; i < 3; i++) if (!isupper((unsigned char)cs[i])) return false;
@@ -816,7 +815,7 @@ bool routeFresh(const RouteEntry* e) {
   return age < (e->state == ROUTE_ERROR ? ROUTE_RETRY_MS : ROUTE_TTL_MS);
 }
 
-// Freien Platz oder den aeltesten Eintrag verwenden
+// Use a free slot or the oldest entry
 RouteEntry* allocRoute(const char* cs) {
   RouteEntry* slot = nullptr;
   for (RouteEntry& e : routeCache) {
@@ -837,7 +836,7 @@ void applyRoute(Target& t) {
   }
 }
 
-// IATA-Code (ZRH) bevorzugt, sonst ICAO-Code (LSZH)
+// Prefer the IATA code (ZRH), otherwise the ICAO code (LSZH)
 void copyAirportCode(char* dst, JsonObject airport) {
   const char* code = airport["iata_code"] | "";
   if (!code[0]) code = airport["icao_code"] | "";
@@ -873,12 +872,12 @@ void fetchRoute(RouteEntry* e) {
       e->state = (e->from[0] && e->to[0]) ? ROUTE_OK : ROUTE_NONE;
     }
   } else if (code == 404) {
-    e->state = ROUTE_NONE;   // Rufzeichen unbekannt
+    e->state = ROUTE_NONE;   // callsign unknown
   }
   http.end();
 }
 
-// Fragt hoechstens eine fehlende Route ab - die naechsten Flugzeuge zuerst
+// Requests at most one missing route - nearest aircraft first
 void lookupNextRoute() {
   char cs[MAX_TARGETS][9];
   xSemaphoreTake(dataMutex, portMAX_DELAY);
@@ -913,7 +912,7 @@ void networkTask(void*) {
 
   for (;;) {
     if (WiFi.status() != WL_CONNECTED) {
-      setStatus("WLAN getrennt...");
+      setStatus("Wi-Fi disconnected...");
       if (millis() - lastReconnect > 15000) {
         lastReconnect = millis();
         WiFi.disconnect();
@@ -921,7 +920,7 @@ void networkTask(void*) {
         applyTxPower();
       }
       vTaskDelay(pdMS_TO_TICKS(500));
-      first = true;  // nach dem Reconnect sofort abrufen
+      first = true;  // request immediately after reconnecting
       continue;
     }
 
@@ -931,17 +930,17 @@ void networkTask(void*) {
       lastAttempt = millis();
     } else if (millis() - lastRouteLookup >= ROUTE_LOOKUP_GAP_MS) {
       lastRouteLookup = millis();
-      lookupNextRoute();   // Wartezeit zwischen den OpenSky-Abrufen nutzen
+      lookupNextRoute();   // use the time between OpenSky requests
     }
     vTaskDelay(pdMS_TO_TICKS(250));
   }
 }
 
 // ---------------------------------------------------------------------------
-// Darstellung (laeuft in loop() auf Core 1)
+// Rendering (runs in loop() on core 1)
 // ---------------------------------------------------------------------------
-// Helligkeit (0-255) -> Farbnummer im Sprite
-int greenShade(int b) { return constrain((b * 9 + 127) / 255, 0, 9); }   // 0 = Schwarz
+// Brightness (0-255) -> color number in the sprite
+int greenShade(int b) { return constrain((b * 9 + 127) / 255, 0, 9); }   // 0 = black
 int whiteShade(int b) { return COL_WHITE1 + constrain((b - 50 + 25) / 51, 0, 4); }
 
 bool createRadarSprite() {
@@ -954,13 +953,13 @@ bool createRadarSprite() {
   return true;
 }
 
-// Uebertraegt nur den sichtbaren Kreis (spart rund 20 % der SPI-Zeit)
+// Transfers only the visible circle (saves about 20 % of the SPI time)
 void pushRadar() {
   const int STRIP = 12;
   const int R = SCREEN_SIZE / 2;
   tft.startWrite();
   for (int y = 0; y < SCREEN_SIZE; y += STRIP) {
-    int dy   = y + STRIP <= R ? R - (y + STRIP) : max(0, y - R);   // Zeile, die der Mitte am naechsten ist
+    int dy   = y + STRIP <= R ? R - (y + STRIP) : max(0, y - R);   // row closest to the center
     int half = min(R, (int)ceilf(sqrtf(R * R - dy * dy)));
     tft.setClipRect(CX - half, y, 2 * half, STRIP);
     spr.pushSprite(0, 0);
@@ -972,7 +971,7 @@ void pushRadar() {
 void drawRadarGrid() {
   for (int i = 1; i <= 3; i++) spr.drawCircle(CX, CY, PLOT_R * i / 3, COL_GRID);
   spr.drawCircle(CX, CY, BEZEL_R, COL_GREEN);
-  if (SCREEN_SIZE > 240) spr.drawCircle(CX, CY, BEZEL_R - 1, COL_GREEN);   // gleiche Strichbreite in mm
+  if (SCREEN_SIZE > 240) spr.drawCircle(CX, CY, BEZEL_R - 1, COL_GREEN);   // same line width in mm
   spr.drawLine(CX, CY - BEZEL_R + 2, CX, CY + BEZEL_R - 2, COL_GRID);
   spr.drawLine(CX - BEZEL_R + 2, CY, CX + BEZEL_R - 2, CY, COL_GRID);
   spr.drawRect(CX - px(3), CY - px(3), px(6), px(6), COL_GREEN);
@@ -983,14 +982,14 @@ void drawRadarGrid() {
   spr.drawString("W", px(6), CY - px(6), FONT_SMALL);
   spr.drawString("E", px(348), CY - px(6), FONT_SMALL);
 
-  // Ringbeschriftung (Richtung Suedost)
+  // Ring labels (towards the south-east)
   spr.setTextColor(COL_DIM, COL_BLACK);
   for (int i = 1; i <= 3; i++) {
     float km = cfg.rangeKm * i / 3.0;
     float v  = cfg.metric ? km : km / 1.852;
     int   r  = PLOT_R * i / 3;
     String s = String((int)lroundf(v));
-    if (i == 3) {   // aeusserster Ring: Beschriftung innen, damit sie nicht abgeschnitten wird
+    if (i == 3) {   // outermost ring: label on the inside so it is not cut off
       s += cfg.metric ? "km" : "nm";
       spr.drawString(s, CX + (int)(r * 0.707) - px(4) - spr.textWidth(s, FONT_SMALL), CY + (int)(r * 0.707) - px(8), FONT_SMALL);
     } else {
@@ -999,7 +998,7 @@ void drawRadarGrid() {
   }
 }
 
-// "ZRH -> LHR" mit gezeichnetem Pfeil
+// "ZRH -> LHR" with a drawn arrow
 void drawRoute(int x, int y, const Target& t, int color) {
   spr.drawString(t.from, x, y, FONT_SMALL);
   int ax = x + spr.textWidth(t.from, FONT_SMALL) + 1;
@@ -1011,7 +1010,7 @@ void drawRoute(int x, int y, const Target& t, int color) {
   spr.drawString(t.to, ax + ROUTE_ARROW_W - 1, y, FONT_SMALL);
 }
 
-// Radarstrahl mit Nachleuchten: schmale Dreiecke, hinten dunkel, vorne hell
+// Radar sweep with afterglow: narrow triangles, dark at the back, bright at the front
 void drawSweep() {
   const int STEPS = 18;
   for (int i = STEPS - 1; i >= 0; i--) {
@@ -1030,7 +1029,7 @@ bool overlaps(const Box& a, const Box& b) {
 }
 
 void renderRadarFrame() {
-  // Neue Daten vom Netzwerk-Task uebernehmen (nicht blockierend)
+  // Take over new data from the network task (non-blocking)
   if (xSemaphoreTake(dataMutex, 0) == pdTRUE) {
     if (sharedNew) {
       memcpy(targets, sharedTargets, sizeof(Target) * sharedCount);
@@ -1068,17 +1067,17 @@ void renderRadarFrame() {
       spr.fillCircle(t.x, t.y, px(3), planeColor);
     }
 
-    // Label rechts, sonst links vom Ziel; nur zeichnen wenn frei.
-    // Zeilen: Rufzeichen, Route (falls bekannt), Hoehe + Geschwindigkeit
+    // Label to the right of the target, otherwise to the left; draw only if there is space.
+    // Lines: callsign, route (if known), altitude + speed
     bool hasRoute = t.from[0] && t.to[0];
     int  w = max(spr.textWidth(t.callsign, FONT_SMALL), spr.textWidth(t.details, FONT_SMALL));
     if (hasRoute) w = max(w, (int)(spr.textWidth(t.from, FONT_SMALL) + ROUTE_ARROW_W + spr.textWidth(t.to, FONT_SMALL)));
     int  h = (hasRoute ? 3 : 2) * LINE_H;
-    // Das Label muss ganz im runden Bild liegen: am oberen und unteren Rand zur
-    // Mitte ruecken, dann rechts, sonst links vom Ziel
+    // The label must lie completely inside the round image: move it towards the
+    // center at the top and bottom edge, then right, otherwise left of the target
     int   ly = constrain(t.y - h / 2, CY - LABEL_MAX_DY, CY + LABEL_MAX_DY - h);
     float dy = max(CY - ly, ly + h - CY);
-    int   hw = (int)sqrtf(BEZEL_R * BEZEL_R - dy * dy) - 3;   // halbe Bildbreite auf dieser Hoehe
+    int   hw = (int)sqrtf(BEZEL_R * BEZEL_R - dy * dy) - 3;   // half the image width at this height
     int   lx = t.x + px(11);
     if (lx + w > CX + hw) lx = t.x - px(11) - w;
     lx = constrain(lx, CX - hw, CX + hw - w);
@@ -1097,7 +1096,7 @@ void renderRadarFrame() {
 
   if (cfg.sweep) drawSweep();
 
-  // Titel + Adresse der Einstellungsseite (verschwinden 15 s nach dem ersten Abruf)
+  // Title + address of the settings page (disappear 15 s after the first request)
   if (!firstFetchDone || millis() - firstFetchTime < 15000) {
     spr.setTextColor(COL_GREEN, COL_BLACK);
     spr.drawCentreString("Desk Radar", CX, px(38), FONT_TEXT);
@@ -1107,7 +1106,7 @@ void renderRadarFrame() {
     spr.drawCentreString(WiFi.localIP().toString(), CX, px(256), FONT_SMALL);
   }
 
-  // Statuszeile bei Fehlern/Limits
+  // Status line for errors/limits
   if (statusText[0]) {
     spr.setTextColor(COL_ORANGE, COL_BLACK);
     spr.drawCentreString(statusText, CX, px(294), FONT_SMALL);
@@ -1126,8 +1125,8 @@ bool connectWifi() {
   WiFi.setAutoReconnect(true);
 
   for (int attempt = 1; attempt <= 3; attempt++) {
-    if (attempt == 1) updateStatusScreen("VERBINDE...", cfg.ssid, TFT_GREEN);
-    else              updateStatusScreen("NEUER VERSUCH", String(attempt) + "/3", TFT_GREEN);
+    if (attempt == 1) updateStatusScreen("CONNECTING...", cfg.ssid, TFT_GREEN);
+    else              updateStatusScreen("RETRYING", String(attempt) + "/3", TFT_GREEN);
 
     WiFi.disconnect();
     delay(500);
@@ -1135,8 +1134,8 @@ bool connectWifi() {
     applyTxPower();
     for (int i = 0; i < 24 && WiFi.status() != WL_CONNECTED; i++) delay(500);
     if (WiFi.status() == WL_CONNECTED) return true;
-    // 1 = WLAN nicht gefunden, 4 = Verbindung fehlgeschlagen (oft falsches Passwort), 6 = getrennt
-    Serial.printf("WLAN-Versuch %d fehlgeschlagen, Status %d\n", attempt, WiFi.status());
+    // 1 = network not found, 4 = connection failed (often a wrong password), 6 = disconnected
+    Serial.printf("Wi-Fi attempt %d failed, status %d\n", attempt, WiFi.status());
   }
   return false;
 }
@@ -1149,24 +1148,24 @@ void printDisplaySetup() {
 
 void setup() {
   Serial.begin(115200);
-  delay(1500);  // ESP32-C3: USB-Verbindung zum seriellen Monitor nach dem Reset abwarten
+  delay(1500);  // ESP32-C3: wait for the USB connection to the serial monitor after a reset
   Serial.println();
-  Serial.println("=== DeskRadar startet ===");
+  Serial.println("=== DeskRadar starting ===");
   pinMode(SETTINGS_BUTTON_PIN, INPUT_PULLUP);
   if (BACKLIGHT_PIN >= 0) { pinMode(BACKLIGHT_PIN, OUTPUT); digitalWrite(BACKLIGHT_PIN, HIGH); }
 
   printDisplaySetup();
   Serial.println("Display: init...");
   tft.init();
-  Serial.println("Display: init ok, Farbtest rot/gruen/blau");
+  Serial.println("Display: init ok, color test red/green/blue");
   tft.setRotation(DISPLAY_ROTATION);
-  // Kurzer Farbtest: zeigt sofort, ob Display und Verdrahtung funktionieren
+  // Short color test: shows right away whether display and wiring work
   tft.fillScreen(TFT_RED);   delay(300);
   tft.fillScreen(TFT_GREEN); delay(300);
   tft.fillScreen(TFT_BLUE);  delay(300);
   tft.fillScreen(TFT_BLACK);
-  if (!createRadarSprite()) Serial.println("FEHLER: Sprite-Speicher konnte nicht reserviert werden");
-  Serial.printf("Freier Heap: %u Bytes\n", ESP.getFreeHeap());
+  if (!createRadarSprite()) Serial.println("ERROR: could not allocate memory for the sprite");
+  Serial.printf("Free heap: %u bytes\n", ESP.getFreeHeap());
 
   dataMutex = xSemaphoreCreateMutex();
 
@@ -1181,22 +1180,22 @@ void setup() {
   if (forcePortal) preferences.putBool("force_portal", false);
   preferences.end();
 
-  Serial.printf("Konfiguriert: %s, WLAN: %s\n", configured ? "ja" : "nein", cfg.ssid.c_str());
+  Serial.printf("Configured: %s, Wi-Fi: %s\n", configured ? "yes" : "no", cfg.ssid.c_str());
 
   if (configured && !forcePortal && cfg.ssid.length() > 0 && connectWifi()) {
-    Serial.printf("WLAN verbunden, IP %s\n", WiFi.localIP().toString().c_str());
+    Serial.printf("Wi-Fi connected, IP %s\n", WiFi.localIP().toString().c_str());
     startHomeWebServer();
     tft.fillScreen(TFT_BLACK);
 #if portNUM_PROCESSORS > 1
-    xTaskCreatePinnedToCore(networkTask, "net", 16384, nullptr, 1, nullptr, 0);  // Core 0, Anzeige auf Core 1
+    xTaskCreatePinnedToCore(networkTask, "net", 16384, nullptr, 1, nullptr, 0);  // core 0, display on core 1
 #else
-    xTaskCreate(networkTask, "net", 16384, nullptr, 1, nullptr);  // Einkern-Chip (ESP32-C3)
+    xTaskCreate(networkTask, "net", 16384, nullptr, 1, nullptr);  // single-core chip (ESP32-C3)
 #endif
   } else {
-    if (configured && !forcePortal) updateStatusScreen("WLAN FEHLER", "Starte Setup...", TFT_ORANGE);
+    if (configured && !forcePortal) updateStatusScreen("WI-FI ERROR", "Starting setup...", TFT_ORANGE);
     delay(1000);
     startPortal();
-    Serial.printf("Setup-WLAN \"%s\" aktiv, Passwort: %s, http://%s\n",
+    Serial.printf("Setup Wi-Fi \"%s\" active, password: %s, http://%s\n",
                   AP_SSID, apPassword.c_str(), WiFi.softAPIP().toString().c_str());
   }
 }
@@ -1205,10 +1204,10 @@ void checkSettingsButton() {
   if (digitalRead(SETTINGS_BUTTON_PIN) != LOW) return;
   unsigned long pressTime = millis();
   while (millis() - pressTime < 3000) {
-    if (digitalRead(SETTINGS_BUTTON_PIN) == HIGH) return;  // zu kurz gedrueckt
+    if (digitalRead(SETTINGS_BUTTON_PIN) == HIGH) return;  // not held long enough
     delay(10);
   }
-  updateStatusScreen("EINSTELLUNGEN", "Neustart...", TFT_GREEN);
+  updateStatusScreen("SETTINGS", "Restarting...", TFT_GREEN);
   preferences.begin("radar-config", false);
   preferences.putBool("force_portal", true);
   preferences.end();
@@ -1228,7 +1227,7 @@ void loop() {
   }
 
   if (millis() - lastDrawTime >= FRAME_MS) {
-    // Nach Zeit statt pro Bild drehen, damit der Strahl gleichmaessig laeuft
+    // Rotate by time instead of per frame so the sweep moves evenly
     unsigned long elapsed = min(millis() - lastDrawTime, 250UL);
     lastDrawTime = millis();
     if (cfg.sweep) {
@@ -1238,10 +1237,10 @@ void loop() {
     renderRadarFrame();
   }
 
-  // Einstellungsseite im Heim-WLAN
+  // Settings page on the home Wi-Fi
   server.handleClient();
   pollNetworkScan();
   if (needsReboot) { delay(2000); ESP.restart(); }
 
-  delay(1);  // Rechenzeit fuer den Netzwerk-Task freigeben (wichtig auf dem Einkern-ESP32-C3)
+  delay(1);  // give the network task some CPU time (important on the single-core ESP32-C3)
 }

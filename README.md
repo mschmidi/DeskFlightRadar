@@ -1,105 +1,105 @@
-# DeskRadar – Tisch-Flugradar
+# DeskRadar – desktop flight radar
 
-Rundes Display an einem ESP32, das die Flugzeuge in der Umgebung als Radarbild zeigt: Dreiecke in Flugrichtung, Rufzeichen, Route (z. B. ZRH → LHR), Höhe, Geschwindigkeit und einen umlaufenden Radarstrahl.
+A round display on an ESP32 that shows the aircraft around you as a radar image: triangles pointing in the direction of flight, callsign, route (e.g. ZRH → LHR), altitude, speed and a rotating radar sweep.
 
-## Welches Display hast du?
+## Which display do you have?
 
-Es gibt zwei Größen. **Nimm nur den Ordner, der zu deinem Display passt.** Darin liegt alles: Programm, Bauanleitung und Druckdateien. Teile aus dem anderen Ordner passen nicht.
+There are two sizes. **Only use the folder that matches your display.** It contains everything: program, build guide and print files. Parts from the other folder do not fit.
 
-| | Großes Display | Kleines Display |
+| | Large display | Small display |
 |---|---|---|
-| **Ordner** | **[`Display_2-1_Zoll/`](Display_2-1_Zoll/)** | **[`Display_1-28_Zoll/`](Display_1-28_Zoll/)** |
-| Größe | 2,1 Zoll, 360 × 360 | 1,28 Zoll, 240 × 240 |
-| Steht hinten drauf | GC9B72 | GC9A01 |
-| Anschlüsse | 10 | 7 |
-| Bauanleitung (ab 8 Jahren) | [PDF](Display_2-1_Zoll/Bauanleitung_2-1_Zoll.pdf) | [PDF](Display_1-28_Zoll/Bauanleitung_1-28_Zoll.pdf) |
-| Programm | [`DeskRadar_2-1/`](Display_2-1_Zoll/DeskRadar_2-1/) | [`DeskRadar_1-28/`](Display_1-28_Zoll/DeskRadar_1-28/) |
-| Druckdateien | [`3D/`](Display_2-1_Zoll/3D/) | [`3D/`](Display_1-28_Zoll/3D/) |
+| **Folder** | **[`Display_2-1_inch/`](Display_2-1_inch/)** | **[`Display_1-28_inch/`](Display_1-28_inch/)** |
+| Size | 2.1 inch, 360 × 360 | 1.28 inch, 240 × 240 |
+| Printed on the back | GC9B72 | GC9A01 |
+| Connections | 10 | 7 |
+| Build guide (ages 8 and up) | [English](Display_2-1_inch/Build_Guide_2-1_inch_EN.pdf) · [Deutsch](Display_2-1_inch/Build_Guide_2-1_inch_DE.pdf) | [English](Display_1-28_inch/Build_Guide_1-28_inch_EN.pdf) · [Deutsch](Display_1-28_inch/Build_Guide_1-28_inch_DE.pdf) |
+| Program | [`DeskRadar_2-1/`](Display_2-1_inch/DeskRadar_2-1/) | [`DeskRadar_1-28/`](Display_1-28_inch/DeskRadar_1-28/) |
+| Print files | [`3D/`](Display_2-1_inch/3D/) | [`3D/`](Display_1-28_inch/3D/) |
 
-Die Größe steht in jedem Dateinamen: `2-1` oder `1-28`. Alte Dateien liegen in `3D/Archiv/`, zum Bauen braucht man sie nicht.
+The size is part of every file name: `2-1` or `1-28`. Old files are in `3D/Archive/`; you do not need them to build the radar.
 
-## Inbetriebnahme
+## Getting started
 
-1. Beim ersten Start öffnet das Gerät das WLAN **DeskRadar-Setup** und zeigt dafür einen **WLAN-QR-Code** auf dem Display. Mit der Handy-Kamera scannen und „Verbinden“ antippen. Das Passwort wird zufällig erzeugt und bleibt danach gleich; es steht auch im seriellen Monitor.
-2. Die Einstellungsseite öffnet sich automatisch, sonst `http://192.168.4.1` aufrufen.
-3. Eintragen:
-   - Heim-WLAN (aus der Liste wählen oder „Anderes Netzwerk …“)
-   - Standort: Koordinaten in ein Feld, z. B. aus Google Maps kopiert (`47.37690, 8.54170`)
-   - Reichweite (5–250 km); die Seite zeigt, wie oft dann neue Daten kommen
-   - Anzeige: Radarstrahl, gelandete Flugzeuge ausblenden, Einheiten
-   - Optional das OpenSky-Konto: `credentials.json` auswählen
-4. „Speichern & starten“ drücken.
+1. On first start, the device opens the Wi-Fi network **DeskRadar-Setup** and shows a **Wi-Fi QR code** on the display. Scan it with your phone camera and tap "Join network". The password is generated randomly and then stays the same; it is also shown in the serial monitor.
+2. The settings page opens by itself. If not, open `http://192.168.4.1`.
+3. Enter:
+   - your home Wi-Fi (choose it from the list or "Other network …")
+   - location: coordinates in one field, e.g. copied from Google Maps (`47.37690, 8.54170`)
+   - range (5–250 km); the page shows how often new data arrives
+   - display: radar sweep, hide aircraft on the ground, units
+   - optionally your OpenSky account: choose `credentials.json`
+4. Press "Save & start".
 
-**Später etwas ändern:** Im Heim-WLAN `http://deskradar.local` öffnen (oder die IP-Adresse; beides steht nach dem Start einige Sekunden auf dem Display). Ohne Heim-WLAN: den **BOOT-Taster 3 Sekunden halten**, dann startet das Gerät wieder mit dem Setup-WLAN. Leer gelassene Passwortfelder und ein bereits verbundenes OpenSky-Konto behalten den gespeicherten Wert; das Secret wird nie an die Seite geschickt.
+**Changing something later:** open `http://deskradar.local` on your home Wi-Fi (or the IP address; both are shown on the display for a few seconds after startup). Without home Wi-Fi: **hold the BOOT button for 3 seconds** and the device restarts with the setup Wi-Fi. Password fields left empty and an OpenSky account that is already connected keep their stored value; the secret is never sent to the page.
 
-### OpenSky-Konto (empfohlen)
+### OpenSky account (recommended)
 
-Auf opensky-network.org ein Konto anlegen, dann unter **Account → API Client → Create Credential** die Zugangsdaten erzeugen und `credentials.json` herunterladen. Auf der Einstellungsseite diese Datei auswählen (am Computer auch hineinziehen); die Seite liest `clientId` und `clientSecret` direkt im Browser aus. Die Client-ID heißt `<Login>-api-client`, der Login kann auch die E-Mail-Adresse sein. Fehlt die Endung `-api-client`, wird sie ergänzt. Von Hand eintragen geht weiterhin.
+Create an account at opensky-network.org, then generate credentials under **Account → API Client → Create Credential** and download `credentials.json`. Choose this file on the settings page (on a computer you can also drag it in); the page reads `clientId` and `clientSecret` directly in the browser. The client ID is named `<login>-api-client`, and the login may be an email address. If the suffix `-api-client` is missing, it is added. You can still enter the credentials by hand.
 
-Öffnet sich die Dateiauswahl im Anmeldefenster des iPhones nicht, die Seite in Safari unter `http://192.168.4.1` bzw. `http://deskradar.local` öffnen.
+If the file picker does not open in the iPhone sign-in window, open the page in Safari at `http://192.168.4.1` or `http://deskradar.local`.
 
-| Zugang | Tageskontingent | Aktualisierung bei Reichweite bis ca. 200 km |
+| Access | Daily quota | Update interval for a range up to about 200 km |
 |---|---|---|
-| ohne Konto | 400 Credits | ca. alle 4 min |
-| mit Konto | 4 000 Credits | ca. alle 25 s |
+| without account | 400 credits | about every 4 min |
+| with account | 4,000 credits | about every 25 s |
 
-Das Intervall wird aus der Größe des abgefragten Gebiets berechnet, mit 10 % Reserve, damit das Kontingent für 24 Stunden reicht. Ab etwa 200 km kostet jede Abfrage 2 Credits, dann halbiert sich die Aktualisierungsrate. Ist das Limit trotzdem erreicht (HTTP 429), wartet das Gerät die von OpenSky genannte Zeit ab und zeigt das auf dem Display an.
+The interval is calculated from the size of the requested area, with a 10 % reserve, so that the quota lasts for 24 hours. Above about 200 km each request costs 2 credits, which halves the update rate. If the limit is reached anyway (HTTP 429), the device waits for the time given by OpenSky and shows this on the display.
 
-## ESP32-C3 Super Mini: WLAN verbindet nicht
+## ESP32-C3 Super Mini: Wi-Fi does not connect
 
-Die Antenne des Super Mini ist schlecht abgestimmt; mit voller Sendeleistung brechen Verbindungen oft ab. Der Sketch setzt die Sendeleistung deshalb auf 8,5 dBm (`applyTxPower()`), das reicht auf dem Schreibtisch.
+The antenna of the Super Mini is poorly matched; at full transmit power, connections often drop. The sketch therefore sets the transmit power to 8.5 dBm (`applyTxPower()`), which is enough on a desk.
 
-## Für Entwickler
+## For developers
 
-Das Programm ist in beiden Ordnern gleich. Nur `display_groesse.h` unterscheidet sich, dort steht das Display. Geändert wird im Ordner für 2,1", danach kopiert `python Werkzeug/code_abgleichen.py` die Änderung in den Ordner für 1,28". Mit `--pruefen` meldet das Skript nur, ob beide gleich sind.
+The program is the same in both folders. Only `display_size.h` differs; it defines the display. Make changes in the 2.1" folder, then run `python Tools/sync_code.py` to copy them to the 1.28" folder. With `--check` the script only reports whether both match.
 
-`node Werkzeug/bauanleitung_pdf.js <Bauanleitung.html>` erzeugt das PDF neu.
+`node Tools/build_guide_pdf.js <Build_Guide.html>` recreates the PDF of a guide.
 
-Kompiliert mit ESP32-Core **2.0.17**. Das Radarbild wird mit 16 festen Farben (4 Bit pro Pixel) aufgebaut und braucht so beim 2,1"-Display 65 KB RAM statt 130 KB (beim 1,28" 29 KB). Mit 8 Bit bliebe auf dem ESP32-C3 zu wenig Speicher für WLAN und TLS. Die Bildrate liegt beim 2,1"-Display bei höchstens 15 Bildern pro Sekunde, weil ein Vollbild über SPI rund 40 ms dauert, beim 1,28" bei höchstens 25.
+Compiled with ESP32 core **2.0.17**. The radar image uses 16 fixed colors (4 bits per pixel) and so needs 65 KB of RAM on the 2.1" display instead of 130 KB (29 KB on the 1.28"). At 8 bits, the ESP32-C3 would not have enough memory left for Wi-Fi and TLS. The frame rate is at most 15 frames per second on the 2.1" display, because a full frame takes about 40 ms over SPI, and at most 25 on the 1.28".
 
-## Herkunft
+## Origin
 
-Die Flugdaten kommen von der [OpenSky Network API](https://opensky-network.org/), die Routen von [adsbdb.com](https://www.adsbdb.com/). Die Firmware basiert auf `code V8` aus [arvis91/deskradar](https://github.com/arvis91/deskradar) von GeGeLv. Die Gehäuseform folgt dem Modell „Desk radar (flightradar) V9 Final“ von GeGe auf [Printables](https://www.printables.com/model/1734549-desk-radar-flightradar-v9-final).
+Flight data comes from the [OpenSky Network API](https://opensky-network.org/), routes from [adsbdb.com](https://www.adsbdb.com/). The firmware is based on `code V8` from [arvis91/deskradar](https://github.com/arvis91/deskradar) by GeGeLv. The case shape follows the model "Desk radar (flightradar) V9 Final" by GeGe on [Printables](https://www.printables.com/model/1734549-desk-radar-flightradar-v9-final).
 
-## Lizenz
+## License
 
-- **Gehäuse und Bauanleitungen** (`3D/`, `Bauanleitung_*`): [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.de), © 2026 mschmidi.
-- **Programm**: Die eigenen Änderungen und die Skripte in `Werkzeug/` stehen unter der [MIT-Lizenz](LICENSE). Für die übernommenen Teile aus [arvis91/deskradar](https://github.com/arvis91/deskradar) liegen die Rechte beim ursprünglichen Autor. Das Original nennt keine Lizenz; wer das Programm weiterverwenden will, fragt am besten dort nach.
+- **Case and build guides** (`3D/`, `Build_Guide_*`): [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), © 2026 mschmidi.
+- **Program**: our own changes and the scripts in `Tools/` are under the [MIT License](LICENSE). Rights in the parts taken from [arvis91/deskradar](https://github.com/arvis91/deskradar) remain with the original author. The original does not state a license; if you want to reuse the program, it is best to ask there.
 
-## Änderungen gegenüber dem Original (`code V8`)
+## Changes compared to the original (`code V8`)
 
-**Sicherheit**
-- Das Setup-WLAN hat ein Zufallspasswort statt offen zu sein.
-- Gespeicherte Passwörter und das Client-Secret werden nie mehr in die Einstellungsseite geschrieben. Im Original konnte jeder im Setup-WLAN das Secret ohne PIN im Seitenquelltext lesen.
-- WLAN-Namen werden für die Anzeige im HTML maskiert, Zugangsdaten beim Login URL-kodiert.
-- Captive Portal: Die Einstellungsseite öffnet sich auf dem Handy von selbst.
-- Die bisherige feste Geräte-PIN ist optional (`DEVICE_PIN`).
-- Optional lässt sich eine Root-CA eintragen (`OPENSKY_ROOT_CA`). Ohne sie wird das TLS-Zertifikat, wie im Original, nicht geprüft.
+**Security**
+- The setup Wi-Fi has a random password instead of being open.
+- Stored passwords and the client secret are never written into the settings page. In the original, anyone on the setup Wi-Fi could read the secret in the page source without a PIN.
+- Wi-Fi names are escaped for display in HTML, credentials are URL-encoded at login.
+- Captive portal: the settings page opens by itself on the phone.
+- The previously fixed device PIN is optional (`DEVICE_PIN`).
+- Optionally, a root CA can be entered (`OPENSKY_ROOT_CA`). Without it, the TLS certificate is not verified, same as in the original.
 
-**Stabilität**
-- Das Abrufintervall richtet sich nach dem Tageskontingent. Das Original verbrauchte es nach etwa 12 Stunden.
-- HTTP 429 wertet `X-Rate-Limit-Retry-After-Seconds` aus; andere Fehler führen zu einer wachsenden Wartezeit (bis 5 min).
-- Die API-Antwort wird als Datenstrom gelesen und gefiltert, statt sie als `String` in den RAM zu laden. Fehler beim Einlesen werden erkannt.
-- Netzwerk und Abruf laufen in einem eigenen FreeRTOS-Task (beim zweikernigen ESP32 auf Core 0). Die Animation ruckelt beim Abruf nicht mehr. Auf dem einkernigen ESP32-C3 kann sie beim Verbindungsaufbau kurz stocken.
-- Das Token wird ohne `millis()`-Überlauf geprüft; vorher gab es nach 49 Tagen Probleme.
-- Weiterleitungen (HTTP 308) werden korrekt verfolgt.
+**Stability**
+- The request interval follows the daily quota. The original used it up after about 12 hours.
+- HTTP 429 evaluates `X-Rate-Limit-Retry-After-Seconds`; other errors lead to an increasing wait (up to 5 min).
+- The API response is read and filtered as a stream instead of being loaded into RAM as a `String`. Parse errors are detected.
+- Networking and requests run in their own FreeRTOS task (on core 0 of the dual-core ESP32). The animation no longer stutters during requests. On the single-core ESP32-C3 it may pause briefly while connecting.
+- The token is checked without a `millis()` overflow; before, this caused problems after 49 days.
+- Redirects (HTTP 308) are followed correctly.
 
-**Darstellung**
-- Es werden die **30 nächsten** Flugzeuge gezeigt statt die ersten 30 der API-Liste.
-- Flugzeuge am Boden lassen sich ausblenden.
-- `geo_altitude` dient als Ersatz für eine fehlende Höhe; ohne Rufzeichen wird die ICAO-Adresse angezeigt.
-- Die Entfernungsringe entsprechen der Reichweite und sind beschriftet (km bzw. nm).
-- Beschriftungen überlappen nicht mehr; nahe Flugzeuge haben Vorrang. Am rechten Rand wird links beschriftet.
-- Bei aktivem Radarstrahl verblassen Ziele nur noch und verschwinden nicht mehr eine halbe Umdrehung lang.
-- Fehler und Limits erscheinen als Statuszeile auf dem Display.
+**Display**
+- The **30 nearest** aircraft are shown instead of the first 30 in the API list.
+- Aircraft on the ground can be hidden.
+- `geo_altitude` is used when the altitude is missing; without a callsign, the ICAO address is shown.
+- The range rings match the range and are labelled (km or nm).
+- Labels no longer overlap; nearby aircraft take priority. At the right edge, labels are placed on the left.
+- With the radar sweep on, targets only fade and no longer disappear for half a turn.
+- Errors and limits appear as a status line on the display.
 
-**Einrichtung (neu)**
-- WLAN-QR-Code statt Passwort auf dem Display.
-- Neu gestaltete Einstellungsseite (`setup_page.h`): hell/dunkel, WLAN-Liste mit Signalstärke, Koordinaten in einem Feld, Schieberegler für die Reichweite mit Anzeige des Abrufintervalls, Upload der `credentials.json`.
-- Einstellungen im Heim-WLAN jederzeit unter `http://deskradar.local` (mDNS). Gespeichert wird nur mit eigenem Request-Header, damit fremde Webseiten nichts ändern können.
+**Setup (new)**
+- Wi-Fi QR code instead of a password on the display.
+- Redesigned settings page (`setup_page.h`): light/dark, Wi-Fi list with signal strength, coordinates in one field, range slider showing the update interval, upload of `credentials.json`.
+- Settings available on the home Wi-Fi at any time at `http://deskradar.local` (mDNS). Saving requires a custom request header so that other websites cannot change anything.
 
-**Flugrouten (neu)**
-- Unter dem Rufzeichen steht die geplante Route, z. B. `ZRH → LHR`, von [adsbdb.com](https://www.adsbdb.com/). Abgefragt wird nur für Rufzeichen von Fluggesellschaften (3 Buchstaben + Nummer), höchstens alle 1,5 s in den Pausen zwischen den OpenSky-Abrufen. Bis zu 64 Routen werden 6 Stunden zwischengespeichert.
-- Es ist die geplante Strecke zum Rufzeichen; bei Umleitungen kann sie abweichen. Privat-, Rettungs- und Militärflüge haben meist keine Route.
+**Flight routes (new)**
+- The planned route is shown below the callsign, e.g. `ZRH → LHR`, from [adsbdb.com](https://www.adsbdb.com/). It is only requested for airline callsigns (3 letters + number), at most every 1.5 s in the pauses between OpenSky requests. Up to 64 routes are cached for 6 hours.
+- This is the planned route for the callsign; it may differ if a flight is diverted. Private, rescue and military flights usually have no route.
 
-Die gespeicherten Einstellungen sind zur Original-V8 kompatibel. Ein schon eingerichtetes Gerät behält WLAN, Standort und Zugangsdaten.
+Stored settings are compatible with the original V8. A device that is already set up keeps its Wi-Fi, location and credentials.

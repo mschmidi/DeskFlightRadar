@@ -1,10 +1,10 @@
-Scope / Geltungsbereich
+Scope
 
 The MIT License below covers only mschmidi's own changes to the firmware and the
-scripts in Werkzeug/. The firmware is based on "code V8" from
+scripts in Tools/. The firmware is based on "code V8" from
 https://github.com/arvis91/deskradar (arvis91 / GeGeLv), which states no license;
 rights in the parts taken from it remain with the original author.
-Case files (3D/) and build guides (Bauanleitung_*): CC BY 4.0,
+Case files (3D/) and build guides (Build_Guide_*): CC BY 4.0,
 https://creativecommons.org/licenses/by/4.0/
 
 ----------------------------------------------------------------------
