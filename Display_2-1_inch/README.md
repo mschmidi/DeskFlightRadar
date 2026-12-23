@@ -60,16 +60,16 @@ Four parts that click together without screws and without glue. USB-C comes out 
 | [`0_Fit_Test_ESP_2-1_V2.stl`](3D/0_Fit_Test_ESP_2-1_V2.stl) | only the holder for the ESP32, for testing | as loaded |
 | [`1_Case_2-1_V2.stl`](3D/1_Case_2-1_V2.stl) | case | closed side down |
 | [`2_Side_Cover_2-1_V2.stl`](3D/2_Side_Cover_2-1_V2.stl) | side cover | outside down |
-| [`3_Screen_Plate_2-1_V2.stl`](3D/3_Screen_Plate_2-1_V2.stl) | plate with the round opening | front down |
-| [`4_Clamp_Frame_2-1_V2.stl`](3D/4_Clamp_Frame_2-1_V2.stl) | holds the display from behind | flat, feet up |
+| [`3_Screen_Plate_2-1_V3.stl`](3D/3_Screen_Plate_2-1_V3.stl) | plate with the round opening | front down |
+| [`4_Clamp_Frame_2-1_V3.stl`](3D/4_Clamp_Frame_2-1_V3.stl) | holds the display from behind | flat, feet up |
 
 PLA, 0.2 mm layer height, no supports, about 180 g in total. Assembly is described in the build guide, station 5.
 
-**The current version is V2.** Size and version are part of the file name and engraved on every part (`2,1 V2`), in a place you no longer see after assembly. Parts without this mark are V1. V2 differs from the last V1 only by the mark, so the parts fit together. When a part changes, it goes into `3D/` with a new number and its predecessor into the archive.
+**Current versions: screen plate and clamp frame V3, all other parts V2.** Size and version are part of the file name and engraved on every part (`2,1 V3`), in a place you no longer see after assembly. Parts without this mark are V1. V2 differs from the last V1 only by the mark, so the parts fit together. Print the V3 screen plate and the V3 clamp frame together; both fit into the V2 case. What V3 changes after the first test print: the clamp frame is 1 mm wider and the hooks reach further over it, the opening is 0.5 mm larger, and a thin straight cover at the bottom hides the board below the flat edge of the glass. When a part changes, it goes into `3D/` with a new number and its predecessor into the archive.
 
-> Very early screen plates (downloaded before the afternoon of 2026-12-23) were missing two of the four hooks. In that case, please print V2.
+> Very early screen plates (downloaded before the afternoon of 2026-12-23) were missing two of the four hooks. In that case, please print V3.
 
-[`3D/Archive/`](3D/Archive/) contains V1 as STL and the earlier print plates (3MF).
+[`3D/Archive/`](3D/Archive/) contains V1 and replaced V2 parts as STL and the earlier print plates (3MF).
 
 ## Uploading the program
 
