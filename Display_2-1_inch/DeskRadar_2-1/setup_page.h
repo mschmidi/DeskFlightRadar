@@ -4,6 +4,12 @@
 // The sketch replaces "__CFG__" with the current settings (JSON).
 // Settings are saved via POST to /save with the fields
 // ssid, pass, lat, lon, range, sweep, metric, hideground, oid, osec, pin.
+// POST /lang (field lang) stores the page language, POST /reset (field pin)
+// erases all settings.
+//
+// Languages: the texts in the page are English; the table DE in the script
+// holds the German translation for each of them. A text that is missing there
+// stays English. Error messages of the sketch are translated the same way.
 //
 // The OpenSky file credentials.json is read directly in the browser; only the
 // client ID and client secret are sent to the device.
@@ -46,6 +52,11 @@ header{display:flex;align-items:center;gap:14px;margin:0 4px 24px}
 .logo .ico{width:30px;height:30px}
 h1{font-size:26px;line-height:1.15;margin:0;letter-spacing:-.025em}
 header p{margin:3px 0 0;color:var(--muted);font-size:15px}
+header>div:nth-child(2){min-width:0;overflow-wrap:anywhere}
+#lang{margin:0 0 0 auto;flex:none;background:var(--off)}
+#lang button{min-width:44px;min-height:36px;padding:6px 8px;color:var(--text)}
+@media (max-width:350px){.logo{display:none}}
+#rMin,#rMax{white-space:nowrap}
 
 .card{background:var(--card);border-radius:22px;padding:20px;margin-bottom:14px;box-shadow:var(--shadow)}
 .card>h2{font-size:18px;letter-spacing:-.01em;margin:0;display:flex;align-items:center;gap:10px}
@@ -134,6 +145,9 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
 .actions{display:flex;gap:8px;margin-top:10px}
 .btn2{flex:1;border:0;font:inherit;font-size:14.5px;font-weight:600;padding:11px;border-radius:12px;background:var(--field);color:var(--text);cursor:pointer}
 .btn2.red{color:var(--danger)}
+.btn2.fill{background:var(--danger);color:#fff}
+.btn2:disabled{opacity:.6}
+.warn{margin:0;font-size:14.5px;font-weight:600;color:var(--danger)}
 details{margin-top:12px;border-radius:14px;background:var(--field)}
 summary{list-style:none;cursor:pointer;padding:13px 14px;font-size:14.5px;font-weight:600;display:flex;align-items:center;justify-content:space-between}
 summary::-webkit-details-marker{display:none}
@@ -164,7 +178,7 @@ details .btn2{background:var(--accent);color:var(--accent-ink);margin-top:12px;w
 .toast.err{background:var(--danger);color:#fff}
 
 .done{position:fixed;inset:0;background:var(--bg);display:grid;place-items:center;padding:24px;text-align:center;z-index:10}
-.done[hidden]{display:none}
+.done[hidden],.actions[hidden]{display:none}
 .done .big{width:84px;height:84px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;
   margin:0 auto 20px;animation:pop .4s cubic-bezier(.2,1.4,.4,1)}
 .done .big .ico{width:42px;height:42px;stroke-width:2.6}
@@ -179,6 +193,10 @@ footer{text-align:center;color:var(--muted);font-size:12.5px;margin-top:22px}
   <header>
     <div class="logo"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5" opacity=".55"/><path d="M12 12l6.2-6.2"/><circle cx="15.6" cy="8.9" r="1.2" fill="currentColor" stroke="none"/></svg></div>
     <div><h1>DeskRadar</h1><p id="subtitle">Ready in one minute</p></div>
+    <div class="seg" id="lang">
+      <button type="button" data-v="de" lang="de" aria-label="Deutsch">DE</button>
+      <button type="button" data-v="en" lang="en" aria-label="English">EN</button>
+    </div>
   </header>
 
   <section class="card" id="pinCard" hidden>
@@ -271,6 +289,19 @@ footer{text-align:center;color:var(--muted);font-size:12.5px;margin-top:22px}
     </div>
   </section>
 
+  <section class="card">
+    <h2><span class="badge"><svg class="ico" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 2.6-6.4"/><path d="M3 4v5h5"/></svg></span>Factory reset</h2>
+    <p class="sub">Erases Wi-Fi, location, OpenSky account and all other settings. The DeskRadar then starts like new.</p>
+    <div class="actions" style="margin:0" id="resetAsk"><button type="button" class="btn2 red" id="resetOpen">Reset to factory settings</button></div>
+    <div id="resetConfirm" hidden>
+      <p class="warn">Really erase everything? This cannot be undone.</p>
+      <div class="actions">
+        <button type="button" class="btn2" id="resetCancel">Cancel</button>
+        <button type="button" class="btn2 fill" id="resetGo">Erase everything</button>
+      </div>
+    </div>
+  </section>
+
   <footer>All settings stay stored on your DeskRadar.</footer>
 </main>
 
@@ -290,6 +321,133 @@ const ICO = {
   lock:'<svg class="ico" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>'
 };
 
+/* ---------- Language ---------- */
+const DE = {
+  'Ready in one minute': 'In einer Minute startklar',
+  'Device PIN': 'Geräte-PIN',
+  'This DeskRadar is protected by a PIN.': 'Dieses DeskRadar ist mit einer PIN geschützt.',
+  'Wi-Fi': 'WLAN',
+  'Which network should the DeskRadar connect to?': 'Mit welchem Netzwerk soll sich das DeskRadar verbinden?',
+  'Network name': 'Name des Netzwerks',
+  'Name of the Wi-Fi network': 'Name des WLANs',
+  'Password': 'Passwort',
+  'Wi-Fi password': 'WLAN-Passwort',
+  'Show password': 'Passwort anzeigen',
+  'Location': 'Standort',
+  'The center of your radar, usually your home.': 'Die Mitte deines Radars, meistens dein Zuhause.',
+  'e.g. 47.37690, 8.54170': 'z. B. 47.37690, 8.54170',
+  'Tip: In Google Maps, press and hold on your place and copy the coordinates.': 'Tipp: Drücke in Google Maps lange auf deinen Ort und kopiere die Koordinaten.',
+  'Range': 'Reichweite',
+  'clearer ⟷ more aircraft': 'übersichtlicher ⟷ mehr Flugzeuge',
+  'Display': 'Anzeige',
+  'Radar sweep': 'Radarstrahl',
+  'Animated rotating beam': 'Animierter, drehender Strahl',
+  'Hide aircraft on the ground': 'Flugzeuge am Boden ausblenden',
+  'Only show aircraft in the air': 'Nur Flugzeuge in der Luft zeigen',
+  'Units': 'Einheiten',
+  'Metric': 'Metrisch',
+  'Aviation': 'Luftfahrt',
+  'ft · knots': 'ft · Knoten',
+  'OpenSky account': 'OpenSky-Konto',
+  'With a free account the radar updates about ten times more often.': 'Mit einem kostenlosen Konto erhält das Radar etwa zehnmal so oft neue Daten.',
+  'Choose credentials.json': 'credentials.json auswählen',
+  'or drag the file here': 'oder die Datei hierher ziehen',
+  'How to get the file': 'So bekommst du die Datei',
+  'Register for free at': 'Registriere dich kostenlos auf',
+  'and sign in.': 'und melde dich an.',
+  'In your account, create a client under': 'Erstelle in deinem Konto einen Client unter',
+  'Download': 'Lade',
+  'and choose it here. On a phone it is in your downloads or in the Files app.': 'herunter und wähle die Datei hier aus. Am Handy liegt sie bei den Downloads oder in der Dateien-App.',
+  'The file picker does not open in this window? Then open': 'Die Dateiauswahl öffnet sich in diesem Fenster nicht? Dann öffne',
+  'in your browser.': 'im Browser.',
+  'Enter the credentials by hand': 'Zugangsdaten von Hand eingeben',
+  'Client ID': 'Client-ID',
+  'Client secret': 'Client-Secret',
+  'Apply': 'Übernehmen',
+  'Account connected': 'Konto verbunden',
+  'Credentials applied': 'Zugangsdaten übernommen',
+  'Other file': 'Andere Datei',
+  'Remove': 'Entfernen',
+  'Factory reset': 'Werksreset',
+  'Erases Wi-Fi, location, OpenSky account and all other settings. The DeskRadar then starts like new.': 'Löscht WLAN, Standort, OpenSky-Konto und alle anderen Einstellungen. Danach startet das DeskRadar wie neu.',
+  'Reset to factory settings': 'Auf Werkseinstellungen zurücksetzen',
+  'Really erase everything? This cannot be undone.': 'Wirklich alles löschen? Das lässt sich nicht rückgängig machen.',
+  'Cancel': 'Abbrechen',
+  'Erase everything': 'Alles löschen',
+  'Erasing …': 'Wird gelöscht …',
+  'All settings stay stored on your DeskRadar.': 'Alle Einstellungen bleiben auf deinem DeskRadar gespeichert.',
+  'Set up DeskRadar': 'DeskRadar einrichten',
+  'DeskRadar settings': 'DeskRadar-Einstellungen',
+  'Settings': 'Einstellungen',
+  'Save & start': 'Speichern & starten',
+  'Save & restart': 'Speichern & neu starten',
+  'No networks found': 'Keine Netzwerke gefunden',
+  'Looking for more networks …': 'Suche weitere Netzwerke …',
+  'Saved': 'Gespeichert',
+  'Show all {0} networks': 'Alle {0} Netzwerke anzeigen',
+  'Other network …': 'Anderes Netzwerk …',
+  'Saved password': 'Gespeichertes Passwort',
+  'Please enter latitude and longitude, e.g. 47.37690, 8.54170': 'Bitte Breiten- und Längengrad eingeben, z. B. 47.37690, 8.54170',
+  '{0} seconds': '{0} Sekunden',
+  '{0} minutes': '{0} Minuten',
+  'New data about every {0}': 'Neue Daten etwa alle {0}',
+  'New data about every {0}, with an OpenSky account every {1}': 'Neue Daten etwa alle {0}, mit OpenSky-Konto alle {1}',
+  'Client ID and secret are required': 'Client-ID und Secret werden benötigt',
+  'OpenSky credentials applied': 'OpenSky-Zugangsdaten übernommen',
+  'This file is too big for a credentials.json': 'Diese Datei ist zu groß für eine credentials.json',
+  'This is not a valid JSON file': 'Das ist keine gültige JSON-Datei',
+  'No OpenSky credentials found in this file': 'In dieser Datei sind keine OpenSky-Zugangsdaten',
+  'The file could not be read': 'Die Datei konnte nicht gelesen werden',
+  'Please enter the device PIN': 'Bitte die Geräte-PIN eingeben',
+  'Please enter the name of the Wi-Fi network': 'Bitte den Namen des WLANs eingeben',
+  'Please choose a Wi-Fi network': 'Bitte ein WLAN auswählen',
+  'Please enter your location': 'Bitte deinen Standort eingeben',
+  'Saving …': 'Wird gespeichert …',
+  'Error {0}': 'Fehler {0}',
+  'No connection to the DeskRadar': 'Keine Verbindung zum DeskRadar',
+  'Saved!': 'Gespeichert!',
+  'All set!': 'Alles bereit!',
+  'The DeskRadar restarts and connects to {0}. In a few seconds it will be back at {1}.': 'Das DeskRadar startet neu und verbindet sich mit {0}. In ein paar Sekunden ist es wieder unter {1} erreichbar.',
+  'The DeskRadar restarts and connects to {0}. The setup Wi-Fi disappears now, so you can close this window.': 'Das DeskRadar startet neu und verbindet sich mit {0}. Das Einrichtungs-WLAN verschwindet jetzt, du kannst dieses Fenster schließen.',
+  'Reset done!': 'Zurückgesetzt!',
+  'The DeskRadar restarts and has forgotten all settings. To set it up again, scan the QR code on its display.': 'Das DeskRadar startet neu und hat alle Einstellungen vergessen. Um es neu einzurichten, scanne den QR-Code auf dem Bildschirm.',
+  'Invalid request': 'Ungültige Anfrage',
+  'Wrong PIN': 'Falsche PIN',
+  'Invalid coordinates': 'Ungültige Koordinaten',
+  'Invalid range': 'Ungültige Reichweite',
+  'The OpenSky client secret is missing': 'Das OpenSky-Client-Secret fehlt',
+  'The reset failed, please try again': 'Der Werksreset ist fehlgeschlagen, bitte nochmals versuchen',
+};
+// Language stored on the device, otherwise the language of the browser
+let lang = CFG.lang || (/^de/i.test(navigator.language || '') ? 'de' : 'en');
+function tr(s, ...args){
+  const t = (lang === 'de' && DE[s]) || s;
+  return t.replace(/\{(\d)\}/g, (m, i) => args[i]);
+}
+// All fixed texts of the page: [English text, function that shows the translation]
+const fixed = [];
+(function(){
+  const w = document.createTreeWalker(document.querySelector('main'), NodeFilter.SHOW_TEXT);
+  while (w.nextNode()){
+    const n = w.currentNode, raw = n.data, key = raw.trim();
+    if (DE[key]) fixed.push([key, t => n.data = raw.replace(key, () => t)]);
+  }
+  document.querySelectorAll('[placeholder],[aria-label]').forEach(e => ['placeholder', 'aria-label'].forEach(a => {
+    const key = e.getAttribute(a);
+    if (DE[key]) fixed.push([key, t => e.setAttribute(a, t)]);
+  }));
+})();
+
+/* ---------- Requests ---------- */
+async function post(url, body){
+  let r, t;
+  try {
+    r = await fetch(url, {method: 'POST', body, headers: {'X-DeskRadar': '1'}});
+    t = await r.text();
+  } catch (e) { throw new Error(tr('No connection to the DeskRadar')); }
+  if (!r.ok) throw new Error(t ? tr(t) : tr('Error {0}', r.status));
+}
+
 /* ---------- Messages ---------- */
 let toastT;
 function toast(msg, err){
@@ -305,12 +463,7 @@ document.addEventListener('input', e => e.target.classList && e.target.classList
 /* ---------- Mode ---------- */
 // "setup": setup Wi-Fi of the DeskRadar  ·  "home": on the home Wi-Fi at deskradar.local
 const HOME = CFG.mode === 'home';
-if (HOME){
-  document.title = 'DeskRadar settings';
-  $('#subtitle').textContent = 'Settings · ' + CFG.host;
-  $('#saveLabel').textContent = 'Save & restart';
-  $('#cnaHint').hidden = true;
-}
+if (HOME) $('#cnaHint').hidden = true;
 
 /* ---------- PIN ---------- */
 $('#pinCard').hidden = !CFG.pin;
@@ -333,31 +486,31 @@ function bars(r){
 function renderNets(){
   const box = $('#nets'); box.innerHTML = '';
   const list = showAll ? nets : nets.slice(0, 6);
-  if (!nets.length) box.insertAdjacentHTML('beforeend', '<div class="empty">No networks found</div>');
-  if (scanning) box.insertAdjacentHTML('beforeend', '<div class="empty">Looking for more networks …</div>');
+  if (!nets.length) box.insertAdjacentHTML('beforeend', '<div class="empty">' + tr('No networks found') + '</div>');
+  if (scanning) box.insertAdjacentHTML('beforeend', '<div class="empty">' + tr('Looking for more networks …') + '</div>');
   list.forEach(n => {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'net' + (!other && n.s === sel ? ' on' : '');
     b.innerHTML = ICO.check + '<span class="nm"></span><span class="meta">' +
-      (n.s === CFG.ssid ? '<span class="tag">Saved</span>' : '') + (n.l ? ICO.lock : '') + bars(n.r) + '</span>';
+      (n.s === CFG.ssid ? '<span class="tag">' + tr('Saved') + '</span>' : '') + (n.l ? ICO.lock : '') + bars(n.r) + '</span>';
     b.querySelector('.nm').textContent = n.s;
     b.onclick = () => { sel = n.s; other = false; renderNets(); };
     box.appendChild(b);
   });
   if (!showAll && nets.length > 6){
     const m = document.createElement('button'); m.type = 'button'; m.className = 'net more';
-    m.textContent = `Show all ${nets.length} networks`; m.onclick = () => { showAll = true; renderNets(); };
+    m.textContent = tr('Show all {0} networks', nets.length); m.onclick = () => { showAll = true; renderNets(); };
     box.appendChild(m);
   }
   const o = document.createElement('button'); o.type = 'button'; o.className = 'net' + (other ? ' on' : '');
-  o.innerHTML = ICO.check + '<span class="nm">Other network …</span>';
+  o.innerHTML = ICO.check + '<span class="nm">' + tr('Other network …') + '</span>';
   o.onclick = () => { other = true; renderNets(); $('#ssidOther').focus(); };
   box.appendChild(o);
   $('#otherWrap').hidden = !other;
 
   const net = nets.find(n => n.s === sel);
   $('#pwWrap').hidden = !other && net && !net.l;  // open network: no password
-  $('#pass').placeholder = (!other && sel === CFG.ssid && CFG.hasPass) ? 'Saved password' : 'Wi-Fi password';
+  $('#pass').placeholder = (!other && sel === CFG.ssid && CFG.hasPass) ? tr('Saved password') : tr('Wi-Fi password');
 }
 renderNets();
 // On the home Wi-Fi the DeskRadar only scans for networks when the page is opened
@@ -386,15 +539,15 @@ function parseCoords(s){
   return {lat: v[0], lon: v[1]};
 }
 function fmtCoords(c){
-  return `${Math.abs(c.lat).toFixed(4)}° ${c.lat < 0 ? 'S' : 'N'} · ${Math.abs(c.lon).toFixed(4)}° ${c.lon < 0 ? 'W' : 'E'}`;
+  return `${Math.abs(c.lat).toFixed(4)}° ${c.lat < 0 ? 'S' : 'N'} · ${Math.abs(c.lon).toFixed(4)}° ${c.lon < 0 ? 'W' : lang === 'de' ? 'O' : 'E'}`;
 }
-const coords = $('#coords'), hint = $('#coordsHint'), hintText = hint.textContent;
+const coords = $('#coords'), hint = $('#coordsHint'), hintText = 'Tip: In Google Maps, press and hold on your place and copy the coordinates.';
 function checkCoords(){
   const v = coords.value.trim();
-  if (!v){ hint.className = 'hint'; hint.textContent = hintText; return; }
+  if (!v){ hint.className = 'hint'; hint.textContent = tr(hintText); return; }
   const c = parseCoords(v);
   hint.className = 'hint ' + (c ? 'ok' : 'err');
-  hint.textContent = c ? '✓ ' + fmtCoords(c) : 'Please enter latitude and longitude, e.g. 47.37690, 8.54170';
+  hint.textContent = c ? '✓ ' + fmtCoords(c) : tr('Please enter latitude and longitude, e.g. 47.37690, 8.54170');
   updatePoll();
 }
 if (CFG.lat != null) coords.value = `${(+CFG.lat).toFixed(5)}, ${(+CFG.lon).toFixed(5)}`;
@@ -412,14 +565,14 @@ function pollSec(withAcct){
   const credits = area <= 25 ? 1 : area <= 100 ? 2 : area <= 400 ? 3 : 4;
   return Math.max(10, Math.ceil(86400 * credits * 1.1 / (withAcct ? 4000 : 400)));
 }
-const fmtSec = s => s < 90 ? `${s} seconds` : `${Math.round(s / 60)} minutes`;
+const fmtSec = s => s < 90 ? tr('{0} seconds', s) : tr('{0} minutes', Math.round(s / 60));
 function updatePoll(){
   const r = +range.value;
   $('#rangeVal').textContent = r + ' km';
   range.style.setProperty('--p', ((r - range.min) / (range.max - range.min) * 100) + '%');
   $('#poll').textContent = acct
-    ? `New data about every ${fmtSec(pollSec(true))}`
-    : `New data about every ${fmtSec(pollSec(false))}, with an OpenSky account every ${fmtSec(pollSec(true))}`;
+    ? tr('New data about every {0}', fmtSec(pollSec(true)))
+    : tr('New data about every {0}, with an OpenSky account every {1}', fmtSec(pollSec(false)), fmtSec(pollSec(true)));
 }
 range.addEventListener('input', updatePoll);
 checkCoords();
@@ -436,7 +589,7 @@ renderUnits();
 function renderAcct(){
   $('#acctOff').hidden = !!acct; $('#acctOn').hidden = !acct;
   if (acct){
-    $('#acctTitle').textContent = acct.saved ? 'Account connected' : 'Credentials applied';
+    $('#acctTitle').textContent = acct.saved ? tr('Account connected') : tr('Credentials applied');
     $('#acctId').textContent = acct.id;
   }
   updatePoll();
@@ -447,24 +600,24 @@ function findKey(o, key, depth){
   for (const k of Object.keys(o)){ const v = findKey(o[k], key, depth + 1); if (v) return v; }
 }
 function setAcct(id, secret){
-  if (!id || !secret){ toast('Client ID and secret are required', true); return false; }
+  if (!id || !secret){ toast(tr('Client ID and secret are required'), true); return false; }
   // OpenSky client IDs are named "<login>-api-client"; the login may be an email address
   if (!/-api-client$/i.test(id)) id += '-api-client';
-  acct = {id, secret, saved: false}; renderAcct(); toast('OpenSky credentials applied');
+  acct = {id, secret, saved: false}; renderAcct(); toast(tr('OpenSky credentials applied'));
   return true;
 }
 function readFile(f){
   if (!f) return;
-  if (f.size > 20000){ toast('This file is too big for a credentials.json', true); return; }
+  if (f.size > 20000){ toast(tr('This file is too big for a credentials.json'), true); return; }
   const r = new FileReader();
   r.onload = () => {
     let j;
-    try { j = JSON.parse(r.result); } catch (e) { toast('This is not a valid JSON file', true); return; }
+    try { j = JSON.parse(r.result); } catch (e) { toast(tr('This is not a valid JSON file'), true); return; }
     const id = findKey(j, 'clientid', 0), sec = findKey(j, 'clientsecret', 0);
-    if (!id || !sec){ toast('No OpenSky credentials found in this file', true); return; }
+    if (!id || !sec){ toast(tr('No OpenSky credentials found in this file'), true); return; }
     setAcct(id, sec);
   };
-  r.onerror = () => toast('The file could not be read', true);
+  r.onerror = () => toast(tr('The file could not be read'), true);
   r.readAsText(f);
 }
 const drop = $('#drop'), file = $('#file');
@@ -482,13 +635,13 @@ $('#save').onclick = async () => {
   const p = new URLSearchParams();
   if (CFG.pin){
     const pin = $('#pin').value;
-    if (!pin) return fail('Please enter the device PIN', '#pin');
+    if (!pin) return fail(tr('Please enter the device PIN'), '#pin');
     p.set('pin', pin);
   }
   const ssid = other ? $('#ssidOther').value.trim() : sel;
-  if (!ssid) return other ? fail('Please enter the name of the Wi-Fi network', '#ssidOther') : fail('Please choose a Wi-Fi network');
+  if (!ssid) return other ? fail(tr('Please enter the name of the Wi-Fi network'), '#ssidOther') : fail(tr('Please choose a Wi-Fi network'));
   const c = parseCoords(coords.value);
-  if (!c) return fail('Please enter your location', '#coords');
+  if (!c) return fail(tr('Please enter your location'), '#coords');
 
   p.set('ssid', ssid);
   p.set('pass', $('#pwWrap').hidden ? '' : $('#pass').value);
@@ -500,24 +653,71 @@ $('#save').onclick = async () => {
   if (acct){ p.set('oid', acct.id); p.set('osec', acct.secret); }
 
   const btn = $('#save'), label = btn.innerHTML;
-  btn.disabled = true; btn.innerHTML = '<span class="spin"></span><span>Saving …</span>';
+  btn.disabled = true; btn.innerHTML = '<span class="spin"></span><span></span>';
+  btn.lastChild.textContent = tr('Saving …');
   try {
-    const r = await fetch('/save', {method: 'POST', body: p, headers: {'X-DeskRadar': '1'}});
-    const t = await r.text();
-    if (!r.ok) throw new Error(t || 'Error ' + r.status);
-    const b = document.createElement('b'); b.textContent = '“' + ssid + '”';
-    const t1 = document.createTextNode('The DeskRadar restarts and connects to ');
-    const t2 = document.createTextNode(HOME
-      ? `. In a few seconds it will be back at ${CFG.host}.`
-      : '. The setup Wi-Fi disappears now, so you can close this window.');
-    $('#doneTitle').textContent = HOME ? 'Saved!' : 'All set!';
-    $('#doneText').replaceChildren(t1, b, t2);
-    $('#done').hidden = false;
+    await post('/save', p);
+    const b = document.createElement('b'); b.textContent = lang === 'de' ? '„' + ssid + '“' : '“' + ssid + '”';
+    const parts = tr(HOME
+      ? 'The DeskRadar restarts and connects to {0}. In a few seconds it will be back at {1}.'
+      : 'The DeskRadar restarts and connects to {0}. The setup Wi-Fi disappears now, so you can close this window.', '\n', CFG.host).split('\n');
+    showDone(HOME ? 'Saved!' : 'All set!', parts[0], b, parts[1]);
   } catch (e) {
-    toast(e.message && !/fetch|network/i.test(e.message) ? e.message : 'No connection to the DeskRadar', true);
-    btn.disabled = false; btn.innerHTML = label;
+    toast(e.message, true);
+    btn.disabled = false; btn.innerHTML = label; applyLang();
   }
 };
+function showDone(title, ...text){
+  $('#doneTitle').textContent = tr(title);
+  $('#doneText').replaceChildren(...text);
+  $('#done').hidden = false;
+}
+
+/* ---------- Factory reset ---------- */
+function askReset(on){ $('#resetAsk').hidden = on; $('#resetConfirm').hidden = !on; }
+$('#resetOpen').onclick = () => { askReset(true); $('#resetConfirm').scrollIntoView({behavior: 'smooth', block: 'center'}); };
+$('#resetCancel').onclick = () => askReset(false);
+$('#resetGo').onclick = async () => {
+  const p = new URLSearchParams();
+  if (CFG.pin){
+    const pin = $('#pin').value;
+    if (!pin) return fail(tr('Please enter the device PIN'), '#pin');
+    p.set('pin', pin);
+  }
+  const btns = [$('#resetGo'), $('#resetCancel'), $('#save')];
+  btns.forEach(b => b.disabled = true);
+  $('#resetGo').firstChild.data = tr('Erasing …');
+  try {
+    await post('/reset', p);
+    showDone('Reset done!', tr('The DeskRadar restarts and has forgotten all settings. To set it up again, scan the QR code on its display.'));
+  } catch (e) {
+    toast(e.message, true);
+    btns.forEach(b => b.disabled = false);
+    $('#resetGo').firstChild.data = tr('Erase everything');
+  }
+};
+
+/* ---------- Switch language ---------- */
+function applyLang(){
+  document.documentElement.lang = lang;
+  document.title = tr(HOME ? 'DeskRadar settings' : 'Set up DeskRadar');
+  fixed.forEach(([key, show]) => show(tr(key)));
+  if (HOME) $('#subtitle').textContent = tr('Settings') + ' · ' + CFG.host;
+  const label = $('#saveLabel');   // missing while saving
+  if (label) label.textContent = tr(HOME ? 'Save & restart' : 'Save & start');
+  document.querySelectorAll('#lang button').forEach(b => {
+    b.classList.toggle('on', b.dataset.v === lang);
+    b.setAttribute('aria-pressed', b.dataset.v === lang);
+  });
+  renderNets(); checkCoords(); renderAcct();
+}
+document.querySelectorAll('#lang button').forEach(b => b.onclick = () => {
+  if (b.dataset.v === lang) return;
+  lang = b.dataset.v; applyLang();
+  // Remember the choice on the device, so every phone and computer gets it
+  post('/lang', new URLSearchParams({lang})).catch(e => toast(e.message, true));
+});
+applyLang();
 </script>
 </body>
 </html>
