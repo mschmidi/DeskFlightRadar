@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<!--
+  Helper page for the DeskRadar settings page (button "Use my location").
+
+  Browsers only hand out the location to HTTPS pages, but the DeskRadar itself
+  can only serve plain HTTP. This page asks for the location and passes it to
+  the settings page that opened it:
+    …/location/#to=http://deskradar.local&lang=de
+  The location stays in the browser: nothing is sent to a server or stored.
+  It is only handed to addresses in the home network (see allowedTarget).
+  Opened directly, the page shows the coordinates for copying.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>DeskRadar</title>
+<style>
+:root{--bg:#f2f4f7;--card:#fff;--text:#111827;--muted:#6b7280;--field:#f4f5f8;--accent:#0e9f77;--ink:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#0b0d11;--card:#161a20;--text:#eef1f5;--muted:#8d97a5;--field:#1e232b;--accent:#32d29f;--ink:#06261c}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;background:var(--bg);color:var(--text);
+  font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{width:100%;max-width:420px;background:var(--card);border-radius:22px;padding:24px;text-align:center}
+h1{font-size:22px;margin:0 0 8px}
+p{color:var(--muted);margin:0 0 16px}
+#pos{display:block;padding:13px;margin-bottom:12px;border-radius:13px;background:var(--field);font-size:18px;font-weight:600;user-select:all;-webkit-user-select:all}
+button{width:100%;border:0;border-radius:14px;padding:14px;font:inherit;font-weight:650;background:var(--accent);color:var(--ink);cursor:pointer}
+small{display:block;margin-top:16px;color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title"></h1>
+  <p id="msg" role="status"></p>
+  <output id="pos" hidden></output>
+  <button type="button" id="btn" hidden></button>
+  <small id="privacy"></small>
+</main>
+<script>
+const T = {
+  en: {title: 'Your location', wait: 'Please allow access to your location.', sent: 'Done! You can close this window and return to the DeskRadar page.',
+    show: 'Copy these coordinates into the Location field on the DeskRadar page.', copy: 'Copy', copied: 'Copied', retry: 'Try again',
+    denied: 'Access to the location is not allowed. Allow it for this page in the settings of your browser or phone, then try again.',
+    failed: 'The location could not be found. Is location turned on on this device?',
+    privacy: 'Your location only goes to your DeskRadar. It is not sent to the internet by this page.'},
+  de: {title: 'Dein Standort', wait: 'Bitte erlaube den Zugriff auf deinen Standort.', sent: 'Fertig! Du kannst dieses Fenster schließen und zur DeskRadar-Seite zurückkehren.',
+    show: 'Kopiere diese Koordinaten auf der DeskRadar-Seite in das Feld „Standort“.', copy: 'Kopieren', copied: 'Kopiert', retry: 'Nochmals versuchen',
+    denied: 'Der Zugriff auf den Standort ist nicht erlaubt. Erlaube ihn für diese Seite in den Einstellungen von Browser oder Handy und versuche es nochmals.',
+    failed: 'Der Standort wurde nicht gefunden. Ist er auf diesem Gerät eingeschaltet?',
+    privacy: 'Dein Standort geht nur an dein DeskRadar. Diese Seite schickt ihn nicht ins Internet.'}
+};
+const $ = id => document.getElementById(id);
+const args = new URLSearchParams(location.hash.slice(1));
+const lang = T[args.get('lang')] ? args.get('lang') : /^de/i.test(navigator.language || '') ? 'de' : 'en';
+const t = T[lang];
+document.documentElement.lang = lang;
+document.title = 'DeskRadar · ' + t.title;
+$('title').textContent = t.title;
+$('privacy').textContent = t.privacy;
+
+// Only names ending in .local and private IPv4 addresses. Otherwise any website
+// could open this page and collect the location once access has been allowed.
+function allowedTarget(s){
+  let u;
+  try { u = new URL(s); } catch (e) { return null; }
+  if (u.protocol !== 'http:') return null;
+  const ok = /^[a-z0-9-]+\.local$/.test(u.hostname) ||
+    /^(10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/.test(u.hostname);
+  return ok ? u.origin : null;
+}
+const target = allowedTarget(args.get('to'));
+
+function button(label, action){
+  $('btn').hidden = !label; $('btn').textContent = label || ''; $('btn').onclick = action || null;
+}
+function found(pos){
+  const lat = +pos.coords.latitude.toFixed(5), lon = +pos.coords.longitude.toFixed(5);
+  if (target && window.opener){
+    window.opener.postMessage({deskradar: 'location', lat, lon}, target);
+    $('msg').textContent = t.sent; button();
+    setTimeout(() => window.close(), 300);
+    return;
+  }
+  const text = lat.toFixed(5) + ', ' + lon.toFixed(5);
+  $('msg').textContent = t.show; $('pos').textContent = text; $('pos').hidden = false;
+  button(t.copy, () => navigator.clipboard.writeText(text).then(() => { $('btn').textContent = t.copied; }, () => {}));
+}
+function ask(){
+  $('msg').textContent = t.wait; button();
+  if (!navigator.geolocation){ $('msg').textContent = t.failed; return; }
+  navigator.geolocation.getCurrentPosition(found, e => {
+    $('msg').textContent = e.code === 1 ? t.denied : t.failed;
+    button(t.retry, ask);
+  }, {enableHighAccuracy: true, timeout: 20000, maximumAge: 60000});
+}
+ask();
+</script>
+</body>
+</html>
