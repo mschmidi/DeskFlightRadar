@@ -227,6 +227,8 @@ footer{text-align:center;color:var(--muted);font-size:12.5px;margin-top:22px}
     <p class="sub">The center of your radar, usually your home.</p>
     <input type="text" id="coords" placeholder="e.g. 47.37690, 8.54170" inputmode="decimal" autocomplete="off" spellcheck="false">
     <p class="hint" id="coordsHint">Tip: In Google Maps, press and hold on your place and copy the coordinates.</p>
+    <div class="actions" id="locHome" hidden><button type="button" class="btn2" id="locBtn">Use my current location</button></div>
+    <p class="hint" id="locSetup" hidden>Later, on your home Wi-Fi, you can fill in the location of your phone here with one tap.</p>
     <div class="rangehead"><span>Range</span><b id="rangeVal">50 km</b></div>
     <input type="range" id="range" min="5" max="250" step="5" value="50">
     <div class="scale"><span id="rMin">5 km</span><span>clearer ⟷ more aircraft</span><span id="rMax">250 km</span></div>
@@ -337,6 +339,10 @@ const DE = {
   'The center of your radar, usually your home.': 'Die Mitte deines Radars, meistens dein Zuhause.',
   'e.g. 47.37690, 8.54170': 'z. B. 47.37690, 8.54170',
   'Tip: In Google Maps, press and hold on your place and copy the coordinates.': 'Tipp: Drücke in Google Maps lange auf deinen Ort und kopiere die Koordinaten.',
+  'Use my current location': 'Meinen aktuellen Standort übernehmen',
+  'Later, on your home Wi-Fi, you can fill in the location of your phone here with one tap.': 'Später, im WLAN zu Hause, kannst du hier den Standort deines Handys mit einem Tippen übernehmen.',
+  'Location filled in. Now save it at the bottom.': 'Standort eingetragen. Jetzt unten speichern.',
+  'The browser blocked the new window. Please allow it and try again.': 'Der Browser hat das neue Fenster blockiert. Bitte erlaube es und versuche es nochmals.',
   'Range': 'Reichweite',
   'clearer ⟷ more aircraft': 'übersichtlicher ⟷ mehr Flugzeuge',
   'Display': 'Anzeige',
@@ -552,6 +558,25 @@ function checkCoords(){
 }
 if (CFG.lat != null) coords.value = `${(+CFG.lat).toFixed(5)}, ${(+CFG.lon).toFixed(5)}`;
 coords.addEventListener('input', checkCoords);
+
+// Location of the phone: browsers only give it to HTTPS pages, which the DeskRadar
+// cannot serve. A small HTTPS page (docs/location in the repository) asks for it in a
+// new window and passes it back here. The setup Wi-Fi has no internet, so home only.
+const LOCATION_PAGE = 'https://mschmidi.github.io/DeskFlightRadar/location/';
+let locWin = null;
+$('#locHome').hidden = !HOME; $('#locSetup').hidden = HOME;
+$('#locBtn').onclick = () => {
+  locWin = window.open(LOCATION_PAGE + '#' + new URLSearchParams({to: location.origin, lang}), '_blank');
+  if (!locWin) toast(tr('The browser blocked the new window. Please allow it and try again.'), true);
+};
+window.addEventListener('message', e => {
+  if (e.origin !== new URL(LOCATION_PAGE).origin || !locWin || e.source !== locWin) return;
+  const d = e.data;
+  if (!d || d.deskradar !== 'location' || !isFinite(d.lat) || !isFinite(d.lon)) return;
+  coords.value = `${(+d.lat).toFixed(5)}, ${(+d.lon).toFixed(5)}`;
+  coords.classList.remove('bad'); checkCoords();
+  toast(tr('Location filled in. Now save it at the bottom.'));
+});
 
 /* ---------- Range & updates ---------- */
 const range = $('#range');

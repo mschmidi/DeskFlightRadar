@@ -32,6 +32,8 @@ The size is part of every file name: `2-1` or `1-28`. Old files are in `3D/Archi
 
 **Changing something later:** open `http://deskradar.local` on your home Wi-Fi (or the IP address; both are shown on the display for a few seconds after startup). Without home Wi-Fi: **hold the BOOT button for 3 seconds** and the device restarts with the setup Wi-Fi. Password fields left empty and an OpenSky account that is already connected keep their stored value; the secret is never sent to the page.
 
+**Location of the phone:** on the home Wi-Fi, the button "Use my current location" fills in the coordinates. Browsers only give the location to HTTPS pages, so the button briefly opens a small helper page ([`docs/location`](docs/location/index.html), served by GitHub Pages). It hands the location straight to the settings page in the browser and does not send it anywhere else. During the first setup the phone has no internet, so the button is not available there.
+
 **Factory reset:** at the bottom of the settings page. After a confirmation it erases all settings (Wi-Fi, location, OpenSky account, page language) and the device restarts with the setup Wi-Fi. The setup Wi-Fi gets a new password, so scan the QR code again.
 
 ### OpenSky account (recommended)
@@ -54,6 +56,8 @@ The antenna of the Super Mini is poorly matched; at full transmit power, connect
 ## For developers
 
 The program is the same in both folders. Only `display_size.h` differs; it defines the display. Make changes in the 2.1" folder, then run `python Tools/sync_code.py` to copy them to the 1.28" folder. With `--check` the script only reports whether both match.
+
+The helper page for the location needs GitHub Pages (*Settings → Pages → Deploy from a branch → `main`, `/docs`*). If you run your own copy, change `LOCATION_PAGE` in `setup_page.h`.
 
 `node Tools/build_guide_pdf.js <Build_Guide.html>` recreates the PDF of a guide.
 
