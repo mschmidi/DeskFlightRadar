@@ -415,6 +415,7 @@ figure.photo figcaption { font-size: 0.9rem; color: var(--muted); }
       <ol>
         <li><a href="https://www.arduino.cc/en/software">Arduino IDE</a> installieren und öffnen.</li>
         <li><em>Werkzeuge → Board → Boardverwalter</em>: <strong>esp32 von Espressif Systems</strong> in Version <strong>2.0.17</strong> installieren. Dann als Board <strong>ESP32C3 Dev Module</strong> wählen und <em>Werkzeuge → USB CDC On Boot</em> auf <strong>Enabled</strong> stellen.</li>
+        <li><em>Werkzeuge → Partition Scheme</em>: <strong>Huge APP (3MB No OTA/1MB SPIFFS)</strong> wählen. Sonst meldet die Arduino IDE beim Hochladen eventuell „Der Sketch ist zu groß“.</li>
         <li><em>Werkzeuge → Bibliotheken verwalten</em>: <strong>ArduinoJson</strong> (Version 7 oder neuer) und <strong>LovyanGFX</strong> (Version 1.2.28 oder neuer) installieren. An den Bibliotheken muss nichts geändert werden.</li>
         <li><code>DeskRadar_2-1.ino</code> aus dem Repo-Ordner <code>Display_2-1_inch/DeskRadar_2-1/</code> öffnen. Die drei <code>.h</code>-Dateien müssen im selben Ordner liegen. Der große Bildschirm ist dort schon eingestellt.</li>
         <li>ESP32 per USB-C anschließen und unter <em>Werkzeuge → Port</em> auswählen. Das C3 braucht keinen extra Treiber.</li>
@@ -547,7 +548,7 @@ figure.photo figcaption { font-size: 0.9rem; color: var(--muted); }
         <p>Nach dem Einschalten dauert es etwa eine Minute, bis alle Strecken da sind.</p>
       </div></details>
       <details><summary>Das Hochladen klappt nicht.</summary><div>
-        <p>Für Erwachsene: Steht ein Port unter <em>Werkzeuge → Port</em>? Wenn nicht, kann das Kabel vielleicht nur laden. Sonst: BOOT gedrückt halten, kurz RST drücken, BOOT loslassen und nochmals hochladen. Im Gehäuse erreicht man beide Knöpfe mit Büroklammern durch die zwei Löcher im Boden. Meldet die Arduino IDE, dass das Programm zu groß ist: Entweder die esp32-Version 2.0.17 installieren oder <em>Werkzeuge → Partition Scheme</em> auf <strong>Huge APP</strong> stellen.</p>
+        <p>Für Erwachsene: Steht ein Port unter <em>Werkzeuge → Port</em>? Wenn nicht, kann das Kabel vielleicht nur laden. Sonst: BOOT gedrückt halten, kurz RST drücken, BOOT loslassen und nochmals hochladen. Im Gehäuse erreicht man beide Knöpfe mit Büroklammern durch die zwei Löcher im Boden. Meldet die Arduino IDE „Der Sketch ist zu groß“: <em>Werkzeuge → Partition Scheme</em> auf <strong>Huge APP (3MB No OTA/1MB SPIFFS)</strong> stellen und nochmals hochladen.</p>
       </div></details>
     </div>
   </section>
