@@ -67,12 +67,12 @@ PLA, 0.2 mm layer height, no supports, about 95 g in total. Assembly is describe
 
 ## Uploading the program
 
-1. Arduino IDE: install **esp32 by Espressif** in the Boards Manager (version 2.0.17). Choose **"ESP32C3 Dev Module"** as the board and set *Tools → USB CDC On Boot → Enabled*. For the ESP32-WROOM: **"ESP32 Dev Module"**.
+1. Arduino IDE: install **esp32 by Espressif** in the Boards Manager (version 2.0.17). Choose **"ESP32C3 Dev Module"** as the board and set *Tools → USB CDC On Boot → Enabled* and *Tools → Partition Scheme → **Huge APP (3MB No OTA/1MB SPIFFS)***. For the ESP32-WROOM: **"ESP32 Dev Module"**.
 2. In the Library Manager, install **ArduinoJson** (version 7 or newer) and **LovyanGFX** (version 1.2.28 or newer).
 3. Open [`DeskRadar_1-28/DeskRadar_1-28.ino`](DeskRadar_1-28/DeskRadar_1-28.ino) and upload it. The three `.h` files must be in the same folder. The display is already set correctly.
    - If the ESP32-C3 is not detected: hold BOOT, briefly press RST, release BOOT, then upload again.
    - If the upload to the ESP32-WROOM hangs at "Connecting…", hold the BOOT button.
-   - With core 3.x the program is too big for the default partition scheme; choose *Tools → Partition Scheme → Huge APP*.
+   - If the Arduino IDE says "Sketch too big", the partition scheme from step 1 is not set.
 
 ### If the image is not right
 

@@ -415,6 +415,7 @@ figure.photo figcaption { font-size: 0.9rem; color: var(--muted); }
       <ol>
         <li>Install and open the <a href="https://www.arduino.cc/en/software">Arduino IDE</a>.</li>
         <li><em>Tools → Board → Boards Manager</em>: install <strong>esp32 by Espressif Systems</strong>, version <strong>2.0.17</strong>. Then choose <strong>ESP32C3 Dev Module</strong> as the board and set <em>Tools → USB CDC On Boot</em> to <strong>Enabled</strong>.</li>
+        <li><em>Tools → Partition Scheme</em>: choose <strong>Huge APP (3MB No OTA/1MB SPIFFS)</strong>. Otherwise the Arduino IDE may say “Sketch too big” when you upload.</li>
         <li><em>Tools → Manage Libraries</em>: install <strong>ArduinoJson</strong> (version 7 or newer) and <strong>LovyanGFX</strong> (version 1.2.28 or newer). The libraries do not need any changes.</li>
         <li>Open <code>DeskRadar_2-1.ino</code> from the repo folder <code>Display_2-1_inch/DeskRadar_2-1/</code>. The three <code>.h</code> files must be in the same folder. The large screen is already selected there.</li>
         <li>Connect the ESP32 via USB-C and select it under <em>Tools → Port</em>. The C3 does not need an extra driver.</li>
@@ -547,7 +548,7 @@ figure.photo figcaption { font-size: 0.9rem; color: var(--muted); }
         <p>After switching on, it takes about a minute until all routes are there.</p>
       </div></details>
       <details><summary>The upload does not work.</summary><div>
-        <p>For adults: is there a port under <em>Tools → Port</em>? If not, the cable may only be able to charge. Otherwise: hold BOOT, briefly press RST, release BOOT and upload again. In the case you can reach both buttons with paper clips through the two holes in the bottom. If the Arduino IDE says that the program is too big: either install esp32 version 2.0.17 or set <em>Tools → Partition Scheme</em> to <strong>Huge APP</strong>.</p>
+        <p>For adults: is there a port under <em>Tools → Port</em>? If not, the cable may only be able to charge. Otherwise: hold BOOT, briefly press RST, release BOOT and upload again. In the case you can reach both buttons with paper clips through the two holes in the bottom. If the Arduino IDE says “Sketch too big”: set <em>Tools → Partition Scheme</em> to <strong>Huge APP (3MB No OTA/1MB SPIFFS)</strong> and upload again.</p>
       </div></details>
     </div>
   </section>
