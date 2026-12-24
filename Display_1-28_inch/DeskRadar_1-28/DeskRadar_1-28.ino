@@ -13,7 +13,8 @@
        the HTML, Wi-Fi names are HTML-escaped.
      - Modern setup page (setup_page.h), OpenSky credentials via the
        credentials.json file. On the home Wi-Fi it is always available at
-       http://deskradar.local (or the IP address).
+       http://deskradar.local (or the IP address). The page is available in
+       German and English and can reset the device to factory settings.
      - Flight route (e.g. ZRH -> LHR) below the callsign, from adsbdb.com.
      - The API response is streamed and parsed with a filter, parse errors
        are detected.
@@ -36,6 +37,7 @@
    (display selection, pins and settings: see display.h).
 */
 #include <WiFi.h>
+#include <esp_wifi.h>
 #include <WiFiClientSecure.h>
 #include <WebServer.h>
 #include <DNSServer.h>
@@ -165,6 +167,7 @@ struct Config {
   bool   sweep, metric, hideGround;
   String ssid, pass;
   String clientId, clientSecret;   // empty = anonymous access
+  String lang;                     // language of the settings page ("de"/"en"), empty = browser language
 } cfg;
 
 RadarDisplay tft;
@@ -175,6 +178,7 @@ DNSServer   dnsServer;
 
 bool   portalMode  = false;
 bool   needsReboot = false;
+bool   factoryReset = false;       // also erase the settings of the Wi-Fi driver before the restart
 String wifiNetsJson = "[]";   // Wi-Fi networks found, for the setup page
 unsigned long lastScanStart = 0;   // background scan on the home Wi-Fi
 String apPassword  = "";
@@ -282,6 +286,7 @@ void loadConfiguration() {
     cfg.clientId     = preferences.getString("client_id", "");
     cfg.clientSecret = preferences.getString("client_secret", "");
   }
+  cfg.lang   = preferences.getString("lang", "");
   apPassword = preferences.getString("ap_pass", "");
   preferences.end();
 
@@ -383,6 +388,7 @@ void handleRoot() {
   doc["metric"]     = cfg.metric;
   doc["hideGround"] = cfg.hideGround;
   doc["clientId"]   = cfg.clientId;          // the secret is never sent to the page
+  doc["lang"]       = cfg.lang;
   doc["pin"]        = strlen(DEVICE_PIN) > 0;
   doc["nets"]       = serialized(wifiNetsJson);
   doc["mode"]       = portalMode ? "setup" : "home";
@@ -394,9 +400,16 @@ void handleRoot() {
   serializeJson(doc, json);
   json.replace("<", "\\u003c");             // make "</script>" in Wi-Fi names harmless
 
-  String page = FPSTR(SETUP_PAGE);
-  page.replace("__CFG__", json);
-  server.send(200, "text/html; charset=utf-8", page);
+  // Send the page straight from flash. A copy in RAM (about 40 KB in one piece)
+  // would be tight on the ESP32-C3 next to the radar image and TLS.
+  const char*  mark = strstr(SETUP_PAGE, "__CFG__");
+  const char*  tail = mark + strlen("__CFG__");
+  const size_t headLen = mark - SETUP_PAGE, tailLen = strlen(tail);
+  server.setContentLength(headLen + json.length() + tailLen);
+  server.send(200, "text/html; charset=utf-8", "");
+  server.sendContent_P(SETUP_PAGE, headLen);
+  server.sendContent(json);
+  server.sendContent_P(tail, tailLen);
 }
 
 // Reload the Wi-Fi list (home Wi-Fi: the background scan takes a few seconds)
@@ -411,11 +424,50 @@ void sendError(const String& msg) {
   server.send(400, "text/plain; charset=utf-8", msg);
 }
 
+// Otherwise another website could change settings through a form.
+// Only our own page can set this header (browsers block it for other sites).
+bool fromOwnPage() {
+  if (server.header("X-DeskRadar") == "1") return true;
+  sendError("Invalid request");
+  return false;
+}
+
+bool pinOk() {
+  if (strlen(DEVICE_PIN) == 0 || server.arg("pin") == DEVICE_PIN) return true;
+  sendError("Wrong PIN");
+  return false;
+}
+
+// Remember the language of the settings page (no restart needed)
+void handleLang() {
+  if (!fromOwnPage()) return;
+  String lang = server.arg("lang");
+  if (lang != "de" && lang != "en") { sendError("Invalid request"); return; }
+  cfg.lang = lang;
+  preferences.begin("radar-config", false);
+  preferences.putString("lang", lang);
+  preferences.end();
+  server.send(200, "text/plain; charset=utf-8", "ok");
+}
+
+// Factory reset: erase all stored settings, including the password of the
+// setup Wi-Fi (a new one is generated). After the restart the setup starts.
+void handleReset() {
+  if (!fromOwnPage() || !pinOk()) return;
+  preferences.begin("radar-config", false);
+  bool ok = preferences.clear();
+  preferences.end();
+  if (!ok) { sendError("The reset failed, please try again"); return; }
+
+  server.send(200, "text/plain; charset=utf-8", "ok");
+  Serial.println("Factory reset: all settings erased");
+  updateStatusScreen("FACTORY RESET", "Restarting...", TFT_GREEN);
+  factoryReset = true;
+  needsReboot  = true;
+}
+
 void handleSave() {
-  // Otherwise another website could change settings through a form.
-  // Only our own page can set this header (browsers block it for other sites).
-  if (server.header("X-DeskRadar") != "1") { sendError("Invalid request"); return; }
-  if (strlen(DEVICE_PIN) > 0 && server.arg("pin") != DEVICE_PIN) { sendError("Wrong PIN"); return; }
+  if (!fromOwnPage() || !pinOk()) return;
 
   float lat   = server.arg("lat").toFloat();
   float lon   = server.arg("lon").toFloat();
@@ -480,6 +532,8 @@ void startWebServer() {
   server.on("/", HTTP_GET, handleRoot);
   server.on("/nets", HTTP_GET, handleNets);
   server.on("/save", HTTP_POST, handleSave);
+  server.on("/lang", HTTP_POST, handleLang);
+  server.on("/reset", HTTP_POST, handleReset);
   server.onNotFound(handleNotFound);
   server.begin();
 }
@@ -1215,13 +1269,19 @@ void checkSettingsButton() {
   ESP.restart();
 }
 
+void rebootDevice() {
+  delay(2000);                            // time for the response to reach the browser
+  if (factoryReset) esp_wifi_restore();   // Wi-Fi data that an older program may have left in the driver
+  ESP.restart();
+}
+
 void loop() {
   checkSettingsButton();
 
   if (portalMode) {
     dnsServer.processNextRequest();
     server.handleClient();
-    if (needsReboot) { delay(2000); ESP.restart(); }
+    if (needsReboot) rebootDevice();
     delay(2);
     return;
   }
@@ -1240,7 +1300,7 @@ void loop() {
   // Settings page on the home Wi-Fi
   server.handleClient();
   pollNetworkScan();
-  if (needsReboot) { delay(2000); ESP.restart(); }
+  if (needsReboot) rebootDevice();
 
   delay(1);  // give the network task some CPU time (important on the single-core ESP32-C3)
 }

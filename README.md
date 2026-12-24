@@ -21,7 +21,7 @@ The size is part of every file name: `2-1` or `1-28`. Old files are in `3D/Archi
 ## Getting started
 
 1. On first start, the device opens the Wi-Fi network **DeskRadar-Setup** and shows a **Wi-Fi QR code** on the display. Scan it with your phone camera and tap "Join network". The password is generated randomly and then stays the same; it is also shown in the serial monitor.
-2. The settings page opens by itself. If not, open `http://192.168.4.1`.
+2. The settings page opens by itself. If not, open `http://192.168.4.1`. It is available in German and English (**DE / EN** at the top right). It starts in the language of your browser; once you choose one, the device remembers it.
 3. Enter:
    - your home Wi-Fi (choose it from the list or "Other network …")
    - location: coordinates in one field, e.g. copied from Google Maps (`47.37690, 8.54170`)
@@ -31,6 +31,8 @@ The size is part of every file name: `2-1` or `1-28`. Old files are in `3D/Archi
 4. Press "Save & start".
 
 **Changing something later:** open `http://deskradar.local` on your home Wi-Fi (or the IP address; both are shown on the display for a few seconds after startup). Without home Wi-Fi: **hold the BOOT button for 3 seconds** and the device restarts with the setup Wi-Fi. Password fields left empty and an OpenSky account that is already connected keep their stored value; the secret is never sent to the page.
+
+**Factory reset:** at the bottom of the settings page. After a confirmation it erases all settings (Wi-Fi, location, OpenSky account, page language) and the device restarts with the setup Wi-Fi. The setup Wi-Fi gets a new password, so scan the QR code again.
 
 ### OpenSky account (recommended)
 
@@ -96,6 +98,8 @@ Flight data comes from the [OpenSky Network API](https://opensky-network.org/), 
 **Setup (new)**
 - Wi-Fi QR code instead of a password on the display.
 - Redesigned settings page (`setup_page.h`): light/dark, Wi-Fi list with signal strength, coordinates in one field, range slider showing the update interval, upload of `credentials.json`.
+- Settings page in German and English, with a factory reset. The translations are in one table in `setup_page.h`; the texts on the round display are English.
+- The page is sent straight from flash instead of being copied into RAM first.
 - Settings available on the home Wi-Fi at any time at `http://deskradar.local` (mDNS). Saving requires a custom request header so that other websites cannot change anything.
 
 **Flight routes (new)**
