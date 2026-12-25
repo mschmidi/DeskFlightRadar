@@ -18,6 +18,8 @@ There are two sizes. **Only use the folder that matches your display.** It conta
 
 The size is part of every file name: `2-1` or `1-28`. Old files are in `3D/Archive/`; you do not need them to build the radar.
 
+**Airport codes to print:** [`Airport_Codes_A4_DE.pdf`](Airport_Codes_A4_DE.pdf) lists 220 airports with the three-letter codes shown on the radar, on one A4 page in large print (names in German). The selection focuses on flights that cross Switzerland. It fits both display sizes.
+
 ## Getting started
 
 1. On first start, the device opens the Wi-Fi network **DeskRadar-Setup** and shows a **Wi-Fi QR code** on the display. Scan it with your phone camera and tap "Join network". The password is generated randomly and then stays the same; it is also shown in the serial monitor.
