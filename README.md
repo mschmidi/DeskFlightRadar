@@ -24,7 +24,7 @@ The size is part of every file name: `2-1` or `1-28`. Old files are in `3D/Archi
 2. The settings page opens by itself. If not, open `http://192.168.4.1`. It is available in German and English (**DE / EN** at the top right). It starts in the language of your browser; once you choose one, the device remembers it.
 3. Enter:
    - your home Wi-Fi (choose it from the list or "Other network …")
-   - location: coordinates in one field, e.g. copied from Google Maps (`47.37690, 8.54170`)
+   - location: coordinates in one field, e.g. copied from Google Maps (`47.37690, 8.54170`); decimal commas work too. A new device starts with Zurich Airport
    - range (5–250 km); the page shows how often new data arrives
    - display: radar sweep, hide aircraft on the ground, units
    - optionally your OpenSky account: choose `credentials.json`

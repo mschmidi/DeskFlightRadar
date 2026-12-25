@@ -274,8 +274,8 @@ void calculateBoundingBox() {
 
 void loadConfiguration() {
   preferences.begin("radar-config", true);
-  cfg.lat        = preferences.getFloat("lat", 56.9236);   // default: Riga (same as the original)
-  cfg.lon        = preferences.getFloat("lon", 23.9711);
+  cfg.lat        = preferences.getFloat("lat", 47.46472);   // default: Zurich Airport
+  cfg.lon        = preferences.getFloat("lon", 8.54917);
   cfg.rangeKm    = constrain(preferences.getFloat("range", 50.0), MIN_RANGE_KM, MAX_RANGE_KM);
   cfg.sweep      = preferences.getBool("sweep", true);
   cfg.metric     = preferences.getBool("metric", true);
@@ -379,8 +379,9 @@ void handleRoot() {
   JsonDocument doc;
   doc["ssid"]       = cfg.ssid;
   doc["hasPass"]    = cfg.pass.length() > 0;
-  if (configured) { doc["lat"] = cfg.lat; doc["lon"] = cfg.lon; }
-  else            { doc["lat"] = nullptr; doc["lon"] = nullptr; }  // new device: leave the field empty
+  doc["lat"]        = cfg.lat;
+  doc["lon"]        = cfg.lon;
+  doc["defaultLoc"] = !configured;           // new device: the location is still the default
   doc["range"]      = (int)cfg.rangeKm;
   doc["minRange"]   = (int)MIN_RANGE_KM;
   doc["maxRange"]   = (int)MAX_RANGE_KM;
