@@ -225,7 +225,7 @@ footer{text-align:center;color:var(--muted);font-size:12.5px;margin-top:22px}
   <section class="card">
     <h2><span class="badge"><svg class="ico" viewBox="0 0 24 24"><path d="M12 21.5s-7-6.1-7-11.6a7 7 0 0 1 14 0c0 5.5-7 11.6-7 11.6z"/><circle cx="12" cy="9.8" r="2.5"/></svg></span>Location</h2>
     <p class="sub">The center of your radar, usually your home.</p>
-    <input type="text" id="coords" placeholder="e.g. 47.37690, 8.54170" inputmode="decimal" autocomplete="off" spellcheck="false">
+    <input type="text" id="coords" placeholder="e.g. 47.37690, 8.54170" inputmode="text" autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false">
     <p class="hint" id="coordsHint">Tip: In Google Maps, press and hold on your place and copy the coordinates.</p>
     <div class="actions" id="locHome" hidden><button type="button" class="btn2" id="locBtn">Use my current location</button></div>
     <p class="hint" id="locSetup" hidden>Later, on your home Wi-Fi, you can fill in the location of your phone here with one tap.</p>
@@ -343,6 +343,7 @@ const DE = {
   'Later, on your home Wi-Fi, you can fill in the location of your phone here with one tap.': 'Später, im WLAN zu Hause, kannst du hier den Standort deines Handys mit einem Tippen übernehmen.',
   'Location filled in. Now save it at the bottom.': 'Standort eingetragen. Jetzt unten speichern.',
   'The browser blocked the new window. Please allow it and try again.': 'Der Browser hat das neue Fenster blockiert. Bitte erlaube es und versuche es nochmals.',
+  'This is Zurich Airport. For your own location, press and hold on your place in Google Maps and copy the coordinates here.': 'Das ist der Flughafen Zürich. Für deinen eigenen Standort drücke in Google Maps lange auf deinen Ort und kopiere die Koordinaten hierher.',
   'Range': 'Reichweite',
   'clearer ⟷ more aircraft': 'übersichtlicher ⟷ mehr Flugzeuge',
   'Display': 'Anzeige',
@@ -534,6 +535,7 @@ $('#eye').onclick = () => { const p = $('#pass'); p.type = p.type === 'password'
 
 /* ---------- Location ---------- */
 function parseCoords(s){
+  s = s.replace(/[−–]/g, '-');   // minus sign or dash instead of a hyphen
   const re = /(-?\d+(?:[.,]\d+)?)\s*°?\s*([NSEWO](?![a-z]))?/gi, v = [];
   let m;
   while ((m = re.exec(s)) && v.length < 2){
@@ -547,16 +549,19 @@ function parseCoords(s){
 function fmtCoords(c){
   return `${Math.abs(c.lat).toFixed(4)}° ${c.lat < 0 ? 'S' : 'N'} · ${Math.abs(c.lon).toFixed(4)}° ${c.lon < 0 ? 'W' : lang === 'de' ? 'O' : 'E'}`;
 }
-const coords = $('#coords'), hint = $('#coordsHint'), hintText = 'Tip: In Google Maps, press and hold on your place and copy the coordinates.';
+const coords = $('#coords'), hint = $('#coordsHint'), hintText = 'Tip: In Google Maps, press and hold on your place and copy the coordinates.',
+  defaultText = 'This is Zurich Airport. For your own location, press and hold on your place in Google Maps and copy the coordinates here.';
 function checkCoords(){
   const v = coords.value.trim();
   if (!v){ hint.className = 'hint'; hint.textContent = tr(hintText); return; }
+  if (CFG.defaultLoc && v === savedCoords){ hint.className = 'hint'; hint.textContent = tr(defaultText); updatePoll(); return; }
   const c = parseCoords(v);
   hint.className = 'hint ' + (c ? 'ok' : 'err');
   hint.textContent = c ? '✓ ' + fmtCoords(c) : tr('Please enter latitude and longitude, e.g. 47.37690, 8.54170');
   updatePoll();
 }
-if (CFG.lat != null) coords.value = `${(+CFG.lat).toFixed(5)}, ${(+CFG.lon).toFixed(5)}`;
+const savedCoords = `${(+CFG.lat).toFixed(5)}, ${(+CFG.lon).toFixed(5)}`;
+coords.value = savedCoords;
 coords.addEventListener('input', checkCoords);
 
 // Location of the phone: browsers only give it to HTTPS pages, which the DeskRadar
